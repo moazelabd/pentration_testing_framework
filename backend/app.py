@@ -29,7 +29,7 @@ from modules.recon import (
     uro_filter, waf_detect, waf_filter, wayback_urls, whois_lookup,
 )
 from modules import auth_ctx
-from modules.ai_analysis import ai_findings
+from modules.ai_analysis import ai_findings, chat_analyst
 from modules.reporting import report_builder
 from modules.vuln_scan import (
     cve_circl, cve_merge, cve_nvd, jsluice_secrets, lfi_prober, nse_vuln_scripts,
@@ -907,6 +907,20 @@ def run_ai_report_route(target_id):
         return jsonify({"error": "not found"}), 404
     domain = storage.read_meta(target_path)["domain"]
     return module_result(ai_findings.run(domain, target_path))
+
+
+@app.route("/api/targets/<target_id>/ai_chat", methods=["POST"])
+def ai_chat_route(target_id):
+    target_path = resolve_target(target_id)
+    if not target_path:
+        return jsonify({"error": "not found"}), 404
+    domain = storage.read_meta(target_path)["domain"]
+    data = request.get_json(force=True, silent=True) or {}
+    message = str(data.get("message") or "")
+    history = data.get("history") or []
+    if not isinstance(history, list):
+        history = []
+    return module_result(chat_analyst.chat(message, history, domain, target_path))
 
 
 # ---------- PDF report export ----------

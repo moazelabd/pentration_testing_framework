@@ -346,6 +346,21 @@ body.is-running .target-item.active::before { background: var(--warn); animation
 .ai-report ul { margin: 0 0 8px; padding-left: 18px; }
 .ai-report li { margin-bottom: 4px; }
 
+.chat-messages { margin-top: 10px; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 2px; }
+.chat-empty { color: var(--text-faint); font-size: 12px; padding: 8px 2px; }
+.chat-msg { display: flex; flex-direction: column; gap: 4px; max-width: 78%; }
+.chat-msg-user { align-self: flex-end; align-items: flex-end; }
+.chat-msg-assistant { align-self: flex-start; align-items: flex-start; }
+.chat-msg-who { font-size: 10px; letter-spacing: 0.08em; color: var(--text-faint); }
+.chat-msg-bubble { background: var(--term-bg); border: 1px solid var(--border-soft); border-radius: 3px; padding: 9px 13px; font-size: 12.5px; line-height: 1.6; }
+.chat-msg-user .chat-msg-bubble { border-color: var(--accent-dim); }
+.chat-msg-assistant .chat-msg-bubble h3, .chat-msg-assistant .chat-msg-bubble h4 { color: var(--accent); margin: 0 0 6px; font-size: 12.5px; }
+.chat-msg-assistant .chat-msg-bubble p { margin: 0 0 6px; }
+.chat-msg-assistant .chat-msg-bubble ul { margin: 0 0 6px; padding-left: 16px; }
+.chat-input-row { display: flex; gap: 8px; margin-top: 8px; }
+.chat-input-row input { flex: 1; background: var(--term-bg); border: 1px solid var(--border); border-radius: 3px; color: var(--text); padding: 8px 12px; font-family: var(--sans); font-size: 13px; }
+.chat-input-row input:focus { outline: none; border-color: var(--accent-dim); }
+
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
   .pl-node.run i { width: 100%; }

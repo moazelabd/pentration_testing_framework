@@ -224,6 +224,29 @@ Results save to `backend/targets/<target-id>/*.txt`, one file per tool.
 
 Just the tool names, no descriptions: **[TOOLS.md](TOOLS.md)**.
 
+## AI Analysis
+
+Two separate AI features, in the target page's **AI Analysis** / **AI Chat Analyst** panels:
+
+- **AI Findings Analyst** - one-shot triage report over every saved result so far (severity
+  ranking, false-positive calls, plain-English CVE explanations). Uses OpenAI (`gpt-4o-mini`);
+  each person adds their own API key once in the UI (no shared `.env`, no cost to you).
+- **AI Chat Analyst** - a chat panel for quick questions. Mention a tool by name ("analyze what
+  subfinder found", "حلل نتيجة subfinder") and it reads only that tool's result file before
+  answering - not the whole target. Runs on **Ollama**, fully local: no API key, no cost, nothing
+  leaves your machine.
+
+To use the Chat Analyst, install Ollama and pull a model once:
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh   # Windows/macOS: download the installer from ollama.com
+ollama pull llama3.1
+```
+
+Ollama then runs in the background on `localhost:11434` automatically - nothing else to start or
+configure. If the chat panel says it can't reach Ollama, run `ollama serve` manually and make sure
+`ollama pull llama3.1` finished.
+
 ## Tests
 
 ```bash
@@ -295,6 +318,9 @@ touches a real target, nmap, or the network.
 | GET/POST | `/api/targets/<id>/nsevuln` | Nmap Vuln Scripts |
 | GET/POST | `/api/targets/<id>/subtakeover` | Subdomain Takeover Checker |
 | GET | `/api/targets/<id>/report.pdf` | Export - builds a clean PDF report from whatever results already exist for the target |
+| GET/POST/DELETE | `/api/openai-key` | Save/check/remove your own OpenAI key for AI Findings Analyst (stored locally, never committed) |
+| GET/POST | `/api/targets/<id>/ai_report` | AI Findings Analyst - one-shot triage report over everything collected so far (needs an OpenAI key) |
+| POST | `/api/targets/<id>/ai_chat` | AI Chat Analyst - conversational, reads only the tool result(s) you mention (needs Ollama running locally, no key, no cost) |
 
 GET returns the last saved result (`{"ran": false}` if never run). POST
 runs the tool fresh and overwrites the saved result.
