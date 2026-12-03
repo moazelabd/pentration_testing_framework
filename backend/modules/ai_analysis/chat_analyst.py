@@ -17,7 +17,7 @@ import os
 import requests
 
 OLLAMA_URL = "http://localhost:11434/v1/chat/completions"
-DEFAULT_MODEL = "llama3.1"
+DEFAULT_MODEL = "llama3.2:1b"
 REQUEST_TIMEOUT = 120
 MAX_CHARS_PER_FILE = 8000
 MAX_HISTORY_MESSAGES = 12  # keep the last N turns so context doesn't grow forever
@@ -73,7 +73,10 @@ a short reason, and suggest a concrete next test. Say plainly when the \
 evidence is too thin to judge. Never claim certainty that isn't supported \
 by the text you were given. If no relevant result file is attached for what \
 they're asking about, say so and suggest which tool to run first - don't \
-invent findings."""
+invent findings.
+
+Always reply in English, even if the person's message is in Arabic or any \
+other language."""
 
 
 def _find_referenced_files(message: str) -> list:

@@ -240,12 +240,16 @@ To use the Chat Analyst, install Ollama and pull a model once:
 
 ```bash
 curl -fsSL https://ollama.com/install.sh | sh   # Windows/macOS: download the installer from ollama.com
-ollama pull llama3.1
+ollama pull llama3.2:1b
 ```
+
+`llama3.2:1b` (~1.3GB) is small and fast enough to run on CPU-only machines. If your machine has a
+decent GPU or plenty of RAM, `ollama pull llama3.1` (~4.7GB) gives better answers - just change
+`DEFAULT_MODEL` in `backend/modules/ai_analysis/chat_analyst.py` to match.
 
 Ollama then runs in the background on `localhost:11434` automatically - nothing else to start or
 configure. If the chat panel says it can't reach Ollama, run `ollama serve` manually and make sure
-`ollama pull llama3.1` finished.
+the model pull finished.
 
 ## Tests
 
