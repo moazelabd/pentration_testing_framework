@@ -54,7 +54,7 @@ function setTopbar(text) {
 // UI collapse/expand state - kept in memory so it survives re-renders
 // (e.g. after running a tool) instead of resetting every time.
 let uiState = {
-  sections: { recon: false, vuln: false, auth: false, aiKey: false, aiChat: false },
+  sections: { recon: false, vuln: false, auth: false, aiKey: false },
   chatHistory: [],
   tools: {
     subdomains: false, httpxlive: false, httpxfilter: false,
@@ -70,7 +70,7 @@ let uiState = {
 
 function resetUiState() {
   uiState = {
-    sections: { recon: false, vuln: false, auth: false, aiKey: false, aiChat: false },
+    sections: { recon: false, vuln: false, auth: false, aiKey: false },
     chatHistory: [],
     tools: {
       subdomains: false, httpxlive: false, httpxfilter: false,
@@ -558,6 +558,7 @@ document.getElementById('mon-file').addEventListener('change', async (e) => {
 async function renderMain() {
   const container = document.getElementById('main-inner');
   const t = targets.find(x => x.id === activeId);
+  updateChatFabVisibility();
   if (!t) {
     setTopbar('select a target');
     container.innerHTML = `
@@ -1074,33 +1075,6 @@ async function renderMain() {
     </div>
   `;
 
-  const chatOpen = uiState.sections.aiChat;
-  const chatMessagesHTML = uiState.chatHistory.length
-    ? uiState.chatHistory.map(m => `
-        <div class="chat-msg chat-msg-${m.role}">
-          <span class="chat-msg-who">${m.role === 'user' ? 'YOU' : 'ASSISTANT'}</span>
-          <div class="chat-msg-bubble">${m.role === 'assistant' ? renderMarkdownLite(m.content) : escapeHtml(m.content)}</div>
-        </div>`).join('')
-    : `<div class="chat-empty">اسأل عن نتيجة أي تول (مثلاً "حلل نتيجة subfinder") وهيقرا الملف بتاعه ويحللك.</div>`;
-
-  const chatPanelHTML = `
-    <div class="auth-panel">
-      <div class="auth-row" id="section-aichat" style="cursor:pointer">
-        <span class="chevron ${chatOpen ? 'open' : ''}">&#9656;</span>
-        <span class="auth-label">AI Chat Analyst (local, free - Ollama)</span>
-        <span class="auth-status">no API key needed</span>
-      </div>
-      <div id="ai-chat-body" style="${chatOpen ? '' : 'display:none;'}">
-        <div id="chat-messages" class="chat-messages">${chatMessagesHTML}</div>
-        <div class="chat-input-row">
-          <input id="chat-input" type="text" placeholder="اسأل سؤال أو اكتب اسم التول..." autocomplete="off">
-          <button id="chat-send-btn" class="ghost-btn">Send</button>
-        </div>
-        <span id="chat-status" class="auth-msg"></span>
-      </div>
-    </div>
-  `;
-
   container.innerHTML = `
     <div class="target-header">
       <div class="target-header-top">
@@ -1115,7 +1089,6 @@ async function renderMain() {
 
     ${authPanelHTML}
     ${aiPanelHTML}
-    ${chatPanelHTML}
 
     ${pipelineHTML}
 
@@ -1261,63 +1234,6 @@ async function renderMain() {
     });
   }
 
-  document.getElementById('section-aichat').addEventListener('click', () => {
-    uiState.sections.aiChat = !uiState.sections.aiChat;
-    document.getElementById('ai-chat-body').style.display = uiState.sections.aiChat ? '' : 'none';
-    document.querySelector('#section-aichat .chevron').classList.toggle('open', uiState.sections.aiChat);
-  });
-
-  async function sendChatMessage() {
-    const input = document.getElementById('chat-input');
-    const status = document.getElementById('chat-status');
-    const sendBtn = document.getElementById('chat-send-btn');
-    const message = input.value.trim();
-    if (!message) return;
-
-    uiState.chatHistory.push({ role: 'user', content: message });
-    input.value = '';
-    sendBtn.disabled = true;
-    status.textContent = 'Thinking...';
-    renderChatMessagesOnly();
-
-    try {
-      const res = await fetch(`${API}/${t.id}/ai_chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, history: uiState.chatHistory.slice(0, -1) }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        status.textContent = data.error || 'Chat failed.';
-      } else {
-        uiState.chatHistory.push({ role: 'assistant', content: data.reply });
-        status.textContent = '';
-      }
-    } catch (err) {
-      status.textContent = 'Could not reach the backend.';
-    }
-    sendBtn.disabled = false;
-    renderChatMessagesOnly();
-  }
-
-  function renderChatMessagesOnly() {
-    const box = document.getElementById('chat-messages');
-    if (!box) return;
-    box.innerHTML = uiState.chatHistory.length
-      ? uiState.chatHistory.map(m => `
-          <div class="chat-msg chat-msg-${m.role}">
-            <span class="chat-msg-who">${m.role === 'user' ? 'YOU' : 'ASSISTANT'}</span>
-            <div class="chat-msg-bubble">${m.role === 'assistant' ? renderMarkdownLite(m.content) : escapeHtml(m.content)}</div>
-          </div>`).join('')
-      : `<div class="chat-empty">اسأل عن نتيجة أي تول (مثلاً "حلل نتيجة subfinder") وهيقرا الملف بتاعه ويحللك.</div>`;
-    box.scrollTop = box.scrollHeight;
-  }
-
-  document.getElementById('chat-send-btn').addEventListener('click', sendChatMessage);
-  document.getElementById('chat-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') sendChatMessage();
-  });
-
   document.getElementById('export-report-btn').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     const original = btn.textContent;
@@ -1422,6 +1338,7 @@ async function showFramework() {
     renderSidebar();
     renderMain();
   }
+  updateChatFabVisibility();
 }
 
 async function showMonitoring() {
@@ -1431,13 +1348,133 @@ async function showMonitoring() {
   document.getElementById('monitoring-page').scrollTop = 0;
   await monRefresh();
   monRenderEmpty('Search for something to see results — nothing is listed until you search.');
+  updateChatFabVisibility();
 }
 
 function showLanding() {
   document.getElementById('app-shell').style.display = 'none';
   document.getElementById('monitoring-page').style.display = 'none';
   document.getElementById('landing-page').style.display = 'flex';
+  updateChatFabVisibility();
 }
+
+// ---- AI Chat Analyst - floating bubble + popup + full page ----
+// All three surfaces share uiState.chatHistory and hit the same backend route
+// as before (/api/targets/<id>/ai_chat), for whichever target is active in
+// the framework. The bubble only shows up when a target is selected and the
+// framework (not Monitoring/landing) is on screen.
+function currentChatTarget() {
+  return targets.find(x => x.id === activeId) || null;
+}
+
+function updateChatFabVisibility() {
+  const fab = document.getElementById('chat-fab');
+  if (!fab) return;
+  const appOpen = document.getElementById('app-shell').style.display !== 'none';
+  fab.style.display = (appOpen && currentChatTarget()) ? 'flex' : 'none';
+  if (!appOpen || !currentChatTarget()) closeChatPopup();
+}
+
+function chatMessagesHtml() {
+  return uiState.chatHistory.length
+    ? uiState.chatHistory.map(m => `
+        <div class="chat-msg chat-msg-${m.role}">
+          <span class="chat-msg-who">${m.role === 'user' ? 'YOU' : 'ASSISTANT'}</span>
+          <div class="chat-msg-bubble">${m.role === 'assistant' ? renderMarkdownLite(m.content) : escapeHtml(m.content)}</div>
+        </div>`).join('')
+    : `<div class="chat-empty">اسأل عن نتيجة أي تول (مثلاً "حلل نتيجة subfinder") وهيقرا الملف بتاعه ويحللك.</div>`;
+}
+
+function renderChatSurfaces() {
+  const html = chatMessagesHtml();
+  const t = currentChatTarget();
+  const label = t ? `Target: ${t.domain}` : 'Select a target in the framework first.';
+  const popupBox = document.getElementById('chat-popup-messages');
+  if (popupBox) { popupBox.innerHTML = html; popupBox.scrollTop = popupBox.scrollHeight; }
+  const popupTarget = document.getElementById('chat-popup-target');
+  if (popupTarget) popupTarget.textContent = label;
+  const pageBox = document.getElementById('aichat-page-messages');
+  if (pageBox) { pageBox.innerHTML = html; pageBox.scrollTop = pageBox.scrollHeight; }
+  const pageTarget = document.getElementById('aichat-page-target');
+  if (pageTarget) pageTarget.textContent = label;
+}
+
+async function sendChatMessage(inputEl, statusEl, sendBtn) {
+  const t = currentChatTarget();
+  if (!t) { statusEl.textContent = 'Select a target in the framework first.'; return; }
+  const message = inputEl.value.trim();
+  if (!message) return;
+
+  uiState.chatHistory.push({ role: 'user', content: message });
+  inputEl.value = '';
+  sendBtn.disabled = true;
+  statusEl.textContent = 'Thinking...';
+  renderChatSurfaces();
+
+  try {
+    const res = await fetch(`${API}/${t.id}/ai_chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, history: uiState.chatHistory.slice(0, -1) }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      statusEl.textContent = data.error || 'Chat failed.';
+    } else {
+      uiState.chatHistory.push({ role: 'assistant', content: data.reply });
+      statusEl.textContent = '';
+    }
+  } catch (err) {
+    statusEl.textContent = 'Could not reach the backend.';
+  }
+  sendBtn.disabled = false;
+  renderChatSurfaces();
+}
+
+function openChatPopup() {
+  if (!currentChatTarget()) return;
+  document.getElementById('chat-popup').style.display = 'flex';
+  renderChatSurfaces();
+  document.getElementById('chat-popup-input').focus();
+}
+function closeChatPopup() {
+  document.getElementById('chat-popup').style.display = 'none';
+}
+
+function openChatFullPage() {
+  closeChatPopup();
+  document.getElementById('chat-fab').style.display = 'none';
+  document.getElementById('app-shell').style.display = 'none';
+  document.getElementById('aichat-page').style.display = 'block';
+  renderChatSurfaces();
+  document.getElementById('aichat-page-input').focus();
+}
+function closeChatFullPage() {
+  document.getElementById('aichat-page').style.display = 'none';
+  document.getElementById('app-shell').style.display = 'flex';
+  updateChatFabVisibility();
+}
+
+document.getElementById('chat-fab').addEventListener('click', () => {
+  if (document.getElementById('chat-popup').style.display === 'flex') closeChatPopup();
+  else openChatPopup();
+});
+document.getElementById('chat-popup-close').addEventListener('click', closeChatPopup);
+document.getElementById('chat-popup-expand').addEventListener('click', openChatFullPage);
+document.getElementById('back-to-app-from-aichat').addEventListener('click', closeChatFullPage);
+
+document.getElementById('chat-popup-send').addEventListener('click', () => {
+  sendChatMessage(document.getElementById('chat-popup-input'), document.getElementById('chat-popup-status'), document.getElementById('chat-popup-send'));
+});
+document.getElementById('chat-popup-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('chat-popup-send').click();
+});
+document.getElementById('aichat-page-send').addEventListener('click', () => {
+  sendChatMessage(document.getElementById('aichat-page-input'), document.getElementById('aichat-page-status'), document.getElementById('aichat-page-send'));
+});
+document.getElementById('aichat-page-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('aichat-page-send').click();
+});
 
 document.getElementById('landing-framework-btn').addEventListener('click', showFramework);
 document.getElementById('landing-monitoring-btn').addEventListener('click', showMonitoring);

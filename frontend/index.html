@@ -117,6 +117,45 @@
     </div>
   </div>
 
+  <!-- AI Chat Analyst - floating bubble (bottom-right), opens a small popup;
+       the popup's expand icon opens the full chat page. All three talk to the
+       same /api/targets/<id>/ai_chat endpoint, for whichever target is active. -->
+  <button id="chat-fab" class="chat-fab" title="AI Chat Analyst" style="display:none;">AI</button>
+
+  <div id="chat-popup" class="chat-popup" style="display:none;">
+    <div class="chat-popup-header">
+      <span class="chat-popup-title">AI Chat Analyst</span>
+      <div class="chat-popup-actions">
+        <button id="chat-popup-expand" class="chat-icon-btn" title="Open full page">&#10530;</button>
+        <button id="chat-popup-close" class="chat-icon-btn" title="Close">&times;</button>
+      </div>
+    </div>
+    <div id="chat-popup-target" class="chat-popup-target"></div>
+    <div id="chat-popup-messages" class="chat-messages"></div>
+    <div class="chat-input-row">
+      <input id="chat-popup-input" type="text" placeholder="اسأل سؤال أو اكتب اسم التول..." autocomplete="off">
+      <button id="chat-popup-send" class="ghost-btn">Send</button>
+    </div>
+    <span id="chat-popup-status" class="auth-msg"></span>
+  </div>
+
+  <div id="aichat-page" style="display:none;">
+    <div class="mon-wrap">
+      <button id="back-to-app-from-aichat" class="back-link">&larr; Back</button>
+      <div class="label">AI CHAT ANALYST</div>
+      <h2>Chat with your scan results</h2>
+      <p class="mon-sub">Local, free (Ollama), no API key - reads only the tool result(s) you mention, e.g.
+        "حلل نتيجة subfinder".</p>
+      <div id="aichat-page-target" class="chat-popup-target"></div>
+      <div id="aichat-page-messages" class="chat-messages chat-messages-full"></div>
+      <div class="chat-input-row">
+        <input id="aichat-page-input" type="text" placeholder="اسأل سؤال أو اكتب اسم التول..." autocomplete="off">
+        <button id="aichat-page-send" class="ghost-btn">Send</button>
+      </div>
+      <span id="aichat-page-status" class="auth-msg"></span>
+    </div>
+  </div>
+
 <script src="app.js"></script>
 </body>
 </html>

@@ -361,6 +361,39 @@ body.is-running .target-item.active::before { background: var(--warn); animation
 .chat-input-row input { flex: 1; background: var(--term-bg); border: 1px solid var(--border); border-radius: 3px; color: var(--text); padding: 8px 12px; font-family: var(--sans); font-size: 13px; }
 .chat-input-row input:focus { outline: none; border-color: var(--accent-dim); }
 
+/* ---- AI Chat Analyst: floating bubble + popup + full page ---- */
+.chat-fab {
+  position: fixed; right: 22px; bottom: 22px; z-index: 50;
+  width: 50px; height: 50px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent);
+  font-family: var(--sans); font-weight: 700; font-size: 13px; letter-spacing: 0.02em;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0,0,0,.35); transition: transform .15s ease, box-shadow .2s ease;
+}
+.chat-fab:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0,0,0,.4); }
+
+.chat-popup {
+  position: fixed; right: 22px; bottom: 84px; z-index: 50;
+  width: 340px; max-width: calc(100vw - 32px); max-height: min(520px, calc(100vh - 120px));
+  background: var(--bg); border: 1px solid var(--border-soft); border-radius: 6px;
+  box-shadow: 0 16px 44px rgba(0,0,0,.45);
+  display: flex; flex-direction: column; padding: 14px;
+}
+.chat-popup-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.chat-popup-title { font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; color: var(--accent); text-transform: uppercase; }
+.chat-popup-actions { display: flex; gap: 4px; }
+.chat-icon-btn {
+  background: transparent; border: 1px solid var(--border); color: var(--text-faint);
+  width: 24px; height: 24px; border-radius: 3px; cursor: pointer; font-size: 13px; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+.chat-icon-btn:hover { color: var(--accent); border-color: var(--accent-dim); }
+.chat-popup-target { font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); margin-bottom: 6px; }
+.chat-popup .chat-messages { flex: 1; max-height: none; }
+
+#aichat-page { position: fixed; inset: 0; background: var(--bg); overflow-y: auto; z-index: 40; }
+.chat-messages-full { max-height: none; min-height: 40vh; }
+
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
   .pl-node.run i { width: 100%; }
