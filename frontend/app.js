@@ -1382,7 +1382,7 @@ function chatMessagesHtml() {
           <span class="chat-msg-who">${m.role === 'user' ? 'YOU' : 'ASSISTANT'}</span>
           <div class="chat-msg-bubble">${m.role === 'assistant' ? renderMarkdownLite(m.content) : escapeHtml(m.content)}</div>
         </div>`).join('')
-    : `<div class="chat-empty">اسأل عن نتيجة أي تول (مثلاً "حلل نتيجة subfinder") وهيقرا الملف بتاعه ويحللك.</div>`;
+    : `<div class="chat-empty">Ask about any tool's result (e.g. "analyze what subfinder found") and it'll read that file and analyze it.</div>`;
 }
 
 function renderChatSurfaces() {
