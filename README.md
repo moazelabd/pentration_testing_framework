@@ -132,7 +132,7 @@ Every tool below is optional in the sense that a missing one just shows an
 error on its own card and the rest of the pipeline keeps working - but for
 the full framework to work out of the box, install all of them now.
 
-**Most are Go tools; wafw00f is a pip package; nmap is a system package**
+**Most are Go tools; wafw00f and uro are pip packages; nmap is a system package**
 (already installed in step 1 above if you followed it):
 
 ```bash
@@ -142,6 +142,7 @@ go install -v github.com/projectdiscovery/katana/cmd/katana@latest
 go install github.com/BishopFox/jsluice/cmd/jsluice@latest
 go install -v github.com/ameenmaali/urldedupe@latest
 pip install wafw00f        # inside the same activated venv as step 2
+pip install uro            # inside the same activated venv as step 2 - used by URL Cleaner
 ```
 
 ### ⚠️ The #1 reason these "don't work" after installing: PATH
@@ -170,7 +171,7 @@ Run this after the PATH step above - every line must print a path, not
 "not found":
 
 ```bash
-which subfinder httpx katana jsluice urldedupe wafw00f nmap
+which subfinder httpx katana jsluice urldedupe wafw00f uro nmap
 ```
 
 If one is still missing: re-run its `go install`/`pip install` command,
@@ -186,39 +187,45 @@ re-run the `which` check.
 
 ## Tools
 
-| Tool | Type | What it does |
-|---|---|---|
-| Subdomain Enumeration (all-in-one) | passive | Merges crt.sh, CertSpotter, HackerTarget - deduplicated, tagged by source |
-| Subdomain Enumeration (subfinder) | passive | Industry-standard `subfinder` CLI - needs subfinder on your PATH |
-| Live Host Probe (httpx) | active | Industry-standard `httpx` CLI - probes every subdomain found plus the target's own root domain (always added, since passive sources can miss it - e.g. a Heroku-hosted app behind the shared `*.herokuapp.com` cert), keeps 200/301/302/401/403/404 with titles + tech. Needs httpx on your PATH |
-| Live Host Filter (403/404 Split) | passive | Splits live_hosts.txt into live_<code>.txt files for per-status triage |
-| Web Crawler (katana) | active | Industry-standard `katana` CLI - depth-2 crawl of live 200 hosts, capped at 3 min via katana's own `-ct`, extracts URLs/forms/JS endpoints (-jc). Needs katana on your PATH |
-| JS File Extractor | passive | Keeps the .js URLs (incl. .js?query) from katana output into js_files.txt |
-| JS URLs (jsluice) | active-ish | `jsluice urls -I` (Bishop Fox, tree-sitter) - real fetch/redirect/API URLs + params from JS, not regex |
-| JS Secrets (jsluice) | active-ish | `jsluice secrets` - AWS/GCP/GitHub/Firebase tokens and keys leaked in JS, per-finding severity summary |
-| JS Parameter Collector | passive | Merges jsluice + katana + existing params into all_params.txt (input for active testing) |
-| WAF Detection (wafw00f) | active | Industry-standard `wafw00f` CLI (pip package) - fingerprints Cloudflare/Akamai/AWS WAF etc. per live host |
-| WAF Filter (WAF presence split) | passive | Splits hosts into hosts_with_waf.txt (careful) / hosts_no_waf.txt (safe for active testing) |
-| Port Scan (nmap) | active | Top 100 TCP ports. **Requires nmap installed separately** - [nmap.org](https://nmap.org/download.html) / `brew install nmap` / `apt install nmap` |
-| Directory / Endpoint Discovery | active | Built-in path list + real paths from Wayback results |
-| DNS Records | mostly passive | A/AAAA/MX/NS/TXT/CNAME/SOA + zone-transfer (AXFR) attempt |
-| WHOIS / RDAP Lookup | passive | Registrar, dates, nameservers via `rdap.org` |
-| Tech Fingerprint + TLS | active | Server headers + TLS certificate details |
-| Wayback Machine URLs | passive | Historical URLs from archive.org |
-| URL Cleaner (uro) | passive | Drops static assets, collapses near-duplicate URLs |
-| URL Pattern Filter | passive | Tags URLs: xss, sqli, ssrf, lfi, rce, idor, redirect, debug_logic, interesting_ext || URL Dedupe (urldedupe) | passive | Industry-standard `urldedupe` CLI - collapses near-duplicate URLs from wayback.txt |
-| Parameter Collector | passive | Merges subfinder + cleaned URLs, keeps only `?parameterized` URLs into all_params.txt (worklist for the active-testing phase) |
-| XSS Reflection Prober (dalfox-inspired) | active | Injects a marker per param, flags unescaped reflections (signal, not proof) |
-| CVE Lookup (NVD) | passive | Looks up the product + version pairs found by Tech Fingerprint / Live Host Probe (e.g. nginx 1.18.0), plus library versions found in crawled JS URLs/filenames (e.g. jquery-3.4.1.min.js) in NIST NVD. Nothing is sent to the target. ~6.5s per request without a key - set `NVD_API_KEY` to speed up. A fully hardened server (e.g. google.com) exposes no version anywhere, so this can legitimately find nothing |
-| CVE Lookup (CIRCL) | passive | Same input, second independent source (CIRCL Vulnerability-Lookup): fetches the product's CVEs and keeps those whose affected-version ranges include the detected version |
-| CVE Merge | passive | Combines NVD + CIRCL results: one line per CVE (duplicates removed, sources combined, highest CVSS kept), sorted by severity |
-| Open Redirect Prober | active | Injects `https://evil-redirect-poc.example/` (and encoded variants) into URLs tagged `redirect`, flags any `Location` header that follows it (no actual redirect used) |
-| SQL Injection Error-Based Prober | active | Injects `'`, `"`, `' OR '1'='1` etc. into URLs tagged `sqli`, flags responses matching known MySQL/MSSQL/PostgreSQL/Oracle/SQLite error signatures |
-| LFI / Path Traversal Prober | active | Injects path-traversal payloads (several encodings/bypasses) into URLs tagged `lfi`, flags `/etc/passwd` or `win.ini` content in the response |
-| TLS / SSL Deep Checks | active | Forces a handshake on each deprecated protocol (SSLv3/TLSv1/TLSv1.1) to flag if it's still accepted, plus classifies certificate verification failures (self-signed, hostname mismatch, expired, incomplete chain) |
-| Web Misconfiguration Checker | active | Checks for 5 missing security headers (CSP, HSTS, X-Content-Type-Options, X-Frame-Options, Referrer-Policy) and probes common paths for exposed directory listings |
-| Nmap Vuln Scripts | active | Re-scans the open ports found by Port Scan with nmap's `--script vuln` category (CVE/misconfiguration checks specific to the listening service) |
-| Subdomain Takeover Checker | passive + 1 request | Resolves each subdomain's CNAME, and if it points at a known third-party service (S3, GitHub Pages, Heroku, Azure, Netlify, etc.) checks the response against that service's own "unclaimed resource" fingerprint |
+Tools marked **built-in** are implemented directly in this project's own Python code (not a separate
+installed CLI) - the **Libraries** column says what that code is built on: plain Python stdlib, or a pip
+package from `requirements.txt`. Tools that shell out to an external program (`httpx`, `katana`, `jsluice`,
+`wafw00f`, `urldedupe`, `uro`, `nmap`) are **external CLI** - see the install section above.
+
+| Tool | Type | Built-in / External | Libraries used | What it does |
+|---|---|---|---|---|
+| Subdomain Enumeration (all-in-one) | passive | built-in (+ calls `subfinder` CLI as 1 of 4 sources) | `requests` | Merges crt.sh, CertSpotter, HackerTarget - deduplicated, tagged by source |
+| Subdomain Enumeration (subfinder) | passive | external CLI | - | Industry-standard `subfinder` CLI - needs subfinder on your PATH |
+| Live Host Probe (httpx) | active | external CLI | - | Industry-standard `httpx` CLI - probes every subdomain found plus the target's own root domain (always added, since passive sources can miss it - e.g. a Heroku-hosted app behind the shared `*.herokuapp.com` cert), keeps 200/301/302/401/403/404 with titles + tech. Needs httpx on your PATH |
+| Live Host Filter (403/404 Split) | passive | built-in | Python stdlib only | Splits live_hosts.txt into live_<code>.txt files for per-status triage |
+| Web Crawler (katana) | active | external CLI | - | Industry-standard `katana` CLI - depth-2 crawl of live 200 hosts, capped at 3 min via katana's own `-ct`, extracts URLs/forms/JS endpoints (-jc). Needs katana on your PATH |
+| JS File Extractor | passive | built-in | Python stdlib only (`re`) | Keeps the .js URLs (incl. .js?query) from katana output into js_files.txt |
+| JS URLs (jsluice) | active-ish | external CLI | - | `jsluice urls -I` (Bishop Fox, tree-sitter) - real fetch/redirect/API URLs + params from JS, not regex |
+| JS Secrets (jsluice) | active-ish | external CLI | - | `jsluice secrets` - AWS/GCP/GitHub/Firebase tokens and keys leaked in JS, per-finding severity summary |
+| JS Parameter Collector | passive | built-in | Python stdlib only | Merges jsluice + katana + existing params into all_params.txt (input for active testing) |
+| WAF Detection (wafw00f) | active | external CLI (pip package) | - | Industry-standard `wafw00f` CLI (pip package) - fingerprints Cloudflare/Akamai/AWS WAF etc. per live host |
+| WAF Filter (WAF presence split) | passive | built-in | Python stdlib only | Splits hosts into hosts_with_waf.txt (careful) / hosts_no_waf.txt (safe for active testing) |
+| Port Scan (nmap) | active | built-in wrapper around external `nmap` | `python-nmap` (wraps the system `nmap` binary) | Top 100 TCP ports. **Requires nmap installed separately** - [nmap.org](https://nmap.org/download.html) / `brew install nmap` / `apt install nmap` |
+| Directory / Endpoint Discovery | active | built-in | `requests` | Built-in path list + real paths from Wayback results |
+| DNS Records | mostly passive | built-in | `dnspython` (`dns.resolver`, `dns.zone`, `dns.query`) | A/AAAA/MX/NS/TXT/CNAME/SOA + zone-transfer (AXFR) attempt |
+| WHOIS / RDAP Lookup | passive | built-in | `requests` (calls `rdap.org`'s HTTP API directly - not the `python-whois` package) | Registrar, dates, nameservers via `rdap.org` |
+| Tech Fingerprint + TLS | active | built-in | `requests` + Python stdlib `ssl`/`socket` | Server headers + TLS certificate details |
+| Wayback Machine URLs | passive | built-in | `requests` | Historical URLs from archive.org |
+| URL Cleaner (uro) | passive | external CLI (pip package `uro`) | - | Drops static assets, collapses near-duplicate URLs |
+| URL Pattern Filter | passive | built-in | Python stdlib only (`re`) | Tags URLs: xss, sqli, ssrf, lfi, rce, idor, redirect, debug_logic, interesting_ext |
+| URL Dedupe (urldedupe) | passive | external CLI | - | Industry-standard `urldedupe` CLI - collapses near-duplicate URLs from wayback.txt |
+| Parameter Collector | passive | built-in | Python stdlib only | Merges subfinder + cleaned URLs, keeps only `?parameterized` URLs into all_params.txt (worklist for the active-testing phase) |
+| XSS Reflection Prober (dalfox-inspired) | active | built-in | `requests` | Injects a marker per param, flags unescaped reflections (signal, not proof) |
+| CVE Lookup (NVD) | passive | built-in | `requests` (calls NIST's NVD REST API) | Looks up the product + version pairs found by Tech Fingerprint / Live Host Probe (e.g. nginx 1.18.0), plus library versions found in crawled JS URLs/filenames (e.g. jquery-3.4.1.min.js) in NIST NVD. Nothing is sent to the target. ~6.5s per request without a key - set `NVD_API_KEY` to speed up. A fully hardened server (e.g. google.com) exposes no version anywhere, so this can legitimately find nothing |
+| CVE Lookup (CIRCL) | passive | built-in | `requests` (calls CIRCL's Vulnerability-Lookup REST API) | Same input, second independent source (CIRCL Vulnerability-Lookup): fetches the product's CVEs and keeps those whose affected-version ranges include the detected version |
+| CVE Merge | passive | built-in | Python stdlib only | Combines NVD + CIRCL results: one line per CVE (duplicates removed, sources combined, highest CVSS kept), sorted by severity |
+| Open Redirect Prober | active | built-in | `requests` | Injects `https://evil-redirect-poc.example/` (and encoded variants) into URLs tagged `redirect`, flags any `Location` header that follows it (no actual redirect used) |
+| SQL Injection Error-Based Prober | active | built-in | `requests` | Injects `'`, `"`, `' OR '1'='1` etc. into URLs tagged `sqli`, flags responses matching known MySQL/MSSQL/PostgreSQL/Oracle/SQLite error signatures |
+| LFI / Path Traversal Prober | active | built-in | `requests` | Injects path-traversal payloads (several encodings/bypasses) into URLs tagged `lfi`, flags `/etc/passwd` or `win.ini` content in the response |
+| TLS / SSL Deep Checks | active | built-in | Python stdlib `ssl` + `socket` | Forces a handshake on each deprecated protocol (SSLv3/TLSv1/TLSv1.1) to flag if it's still accepted, plus classifies certificate verification failures (self-signed, hostname mismatch, expired, incomplete chain) |
+| Web Misconfiguration Checker | active | built-in | `requests` | Checks for 5 missing security headers (CSP, HSTS, X-Content-Type-Options, X-Frame-Options, Referrer-Policy) and probes common paths for exposed directory listings |
+| Nmap Vuln Scripts | active | built-in wrapper around external `nmap` | `python-nmap` (wraps the system `nmap` binary) | Re-scans the open ports found by Port Scan with nmap's `--script vuln` category (CVE/misconfiguration checks specific to the listening service) |
+| Subdomain Takeover Checker | passive + 1 request | built-in | `dnspython` (`dns.resolver`) + `requests` | Resolves each subdomain's CNAME, and if it points at a known third-party service (S3, GitHub Pages, Heroku, Azure, Netlify, etc.) checks the response against that service's own "unclaimed resource" fingerprint |
 
 Results save to `backend/targets/<target-id>/*.txt`, one file per tool.
 
