@@ -57,7 +57,7 @@ TOOL_FILE_MAP = {
     "lfi": ["lfi_probe.txt"],
     "misconfig": ["web_misconfig.txt"],
     "takeover": ["subdomain_takeover.txt"],
-    "cve": ["cve_merge.txt", "cve_nvd.txt", "cve_circl.txt"],
+    "cve": ["cve_merged.txt", "cve_nvd.txt", "cve_circl.txt"],
 }
 
 ALL_RESULT_FILES = sorted({f for files in TOOL_FILE_MAP.values() for f in files})

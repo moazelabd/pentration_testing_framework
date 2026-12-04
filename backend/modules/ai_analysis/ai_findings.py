@@ -36,7 +36,7 @@ INCLUDE_FILES = [
     "url_patterns.txt", "xss_probe.txt", "open_redirect_probe.txt",
     "sqli_probe.txt", "lfi_probe.txt", "tls_checks.txt", "web_misconfig.txt",
     "nse_vuln.txt", "subdomain_takeover.txt",
-    "cve_nvd.txt", "cve_circl.txt", "cve_merge.txt",
+    "cve_nvd.txt", "cve_circl.txt", "cve_merged.txt",
 ]
 MAX_CHARS_PER_FILE = 6000
 MAX_TOTAL_CHARS = 60000

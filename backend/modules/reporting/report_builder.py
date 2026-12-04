@@ -271,7 +271,7 @@ def build_pdf(meta: dict, target_path: str) -> bytes:
     story = []
 
     section_lines = {fn: _read_lines(os.path.join(target_path, fn)) for fn, _, _, _ in SECTIONS}
-    cve_records = cve_common.read_json(target_path, "cve_merge") or []
+    cve_records = cve_common.read_json(target_path, "cve_merged") or []
 
     # --- Cover ---
     story.append(Spacer(1, 3 * cm))
