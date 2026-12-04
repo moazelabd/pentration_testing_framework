@@ -4,17 +4,21 @@ Parameter Collector - PASSIVE, zero network calls.
 Consolidates every parameterized URL found across the pipeline so the
 active-testing phase has one place to pull its worklist from:
 
-  1. subdomains.txt  - subdomains from Subdomain Enumeration (all-in-one)
-  2. uro_urls.txt     - cleaned URLs from the URL Cleaner module (falls
-                       back to wayback.txt when uro hasn't been run yet)
+  uro_urls.txt - cleaned URLs from the URL Cleaner module (falls back to
+                 wayback.txt when uro hasn't been run yet)
 
-Combined, filtered to lines containing '?' (i.e. URLs that actually
-carry query parameters - `?id=1`, `?page=2`, ...), deduplicated, and
-saved to all_params.txt.
+Filtered to lines containing '?' (i.e. URLs that actually carry query
+parameters - `?id=1`, `?page=2`, ...), deduplicated, and saved to
+all_params.txt.
+
+(subdomains.txt is read too, opportunistically, if present - but a bare
+hostname never contains '?', so it never actually survives the filter
+below and isn't required. Don't gate this on Subdomain Enumeration having
+run; only Wayback / URL Cleaner output actually matters here.)
 
 Ready for the next phase: feed all_params.txt into the XSS Prober or
 future vuln_scan modules instead of re-merging the per-tool outputs
-every time. Run Subdomain Enumeration and Wayback (+ URL Cleaner) first.
+every time. Run Wayback (+ URL Cleaner) first.
 """
 import os
 
@@ -55,16 +59,11 @@ def run(domain: str, target_path: str) -> dict:
             source_label = label
             break
 
-    missing = []
-    if not os.path.isfile(subdomains_path):
-        missing.append("Subdomain Enumeration")
     if url_source is None:
-        missing.append("Wayback Machine (or URL Cleaner)")
-    if missing:
         return {
-            "error": "Input results missing for this target - run "
-                     f"{', '.join(missing)} first. Checked for subdomains.txt and "
-                     "a cleaned URL file (uro_urls.txt / wayback.txt).",
+            "error": "Input results missing for this target - run Wayback Machine "
+                     "(or URL Cleaner) first. Checked for a cleaned URL file "
+                     "(uro_urls.txt / wayback.txt).",
             "status": 400,
         }
 

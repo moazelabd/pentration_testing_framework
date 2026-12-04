@@ -15,12 +15,22 @@ This DOES send requests directly to the target - authorized targets only.
 """
 import os
 import re
+import time
 
 import requests
 
 from modules import auth_ctx
 
 USER_AGENT = "recon-framework/1.0"
+
+# Overall wall-clock cap for the probing loop below. Without this, a mostly
+# unreachable/filtered target (every path timing out instead of answering
+# fast) hits worst case = len(candidates) * per-request timeout(6s), which
+# with the wayback-derived paths included can be ~128 * 6s = ~13 minutes on
+# one click - same class of unbounded-worst-case bug fixed in katana_crawl.py.
+# Stopping after this many seconds keeps results partial-but-useful instead
+# of making the user wait out the full worst case.
+MAX_TOTAL_SECONDS = 120
 
 # Quick-check list, not a full brute-force wordlist - it's meant to flag
 # commonly-exposed paths, not replace a dedicated tool like gobuster/ffuf
@@ -106,22 +116,35 @@ def run(domain: str, target_path: str) -> dict:
         candidates.setdefault(path, set()).add("wayback")
 
     found = []
+    checked = 0
+    deadline = time.monotonic() + MAX_TOTAL_SECONDS
+    stopped_early = False
     for path, sources in candidates.items():
+        if time.monotonic() >= deadline:
+            stopped_early = True
+            break
         url = f"{working_base}/{path}"
         try:
             r = session.get(url, timeout=6, allow_redirects=False)
+            checked += 1
             if r.status_code in (200, 204, 301, 302, 401, 403):
                 found.append(f"{r.status_code}  {url}  ({', '.join(sorted(sources))})")
         except requests.exceptions.RequestException:
+            checked += 1
             continue
 
     with open(os.path.join(target_path, "endpoints.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(found))
 
-    return {
+    result = {
         "endpoints": found,
         "count": len(found),
         "base": working_base,
-        "candidates_checked": len(candidates),
+        "candidates_checked": checked,
         "from_wayback": len(wayback_paths),
     }
+    if stopped_early:
+        result["note"] = (f"Stopped after {MAX_TOTAL_SECONDS}s - checked {checked}/"
+                           f"{len(candidates)} candidates (likely a slow/filtered target). "
+                           "Run again to continue checking the rest.")
+    return result

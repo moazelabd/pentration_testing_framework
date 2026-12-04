@@ -189,7 +189,10 @@ def run(domain: str, target_path: str) -> dict:
 
     unreachable = len(urls) - len(seen)
     response = {
-        "rows": lines,
+        # Header-stripped, same shape get_cached() returns on a later reload -
+        # "lines" (with the "# waf summary - <domain>" header) is only what
+        # actually gets written to disk, not what callers should render.
+        "rows": rows,
         "row_values": rows,
         "detected": detected,
         "not_detected": len(rows) - detected,
