@@ -124,7 +124,9 @@ reach pages that need a login.
 It is stored only on your machine in `backend/targets/<id>/auth.txt` (a `.gitignore` next to it keeps it out of
 git) and is sent **only to the target's own domain and subdomains** - never to crt.sh, Wayback, NVD or any other
 site, and it is dropped if a redirect leaves the domain. Used by: Live Host Probe, Katana, Tech Fingerprint,
-Endpoint Discovery and the XSS Reflection Prober. Session cookies expire - paste a fresh one if results stop.
+Endpoint Discovery, and the active probers that need a logged-in session - XSS Reflection Prober, Open
+Redirect Prober, SQL Injection Error-Based Prober, LFI / Path Traversal Prober, and Web Misconfiguration
+Checker. Session cookies expire - paste a fresh one if results stop.
 
 ## External CLI tools (recommended - several Recon tools need these)
 
@@ -132,7 +134,7 @@ Every tool below is optional in the sense that a missing one just shows an
 error on its own card and the rest of the pipeline keeps working - but for
 the full framework to work out of the box, install all of them now.
 
-**Most are Go tools; wafw00f and uro are pip packages; nmap is a system package**
+**Most are Go tools; wafw00f is a pip package; nmap is a system package**
 (already installed in step 1 above if you followed it):
 
 ```bash
@@ -142,8 +144,12 @@ go install -v github.com/projectdiscovery/katana/cmd/katana@latest
 go install github.com/BishopFox/jsluice/cmd/jsluice@latest
 go install -v github.com/ameenmaali/urldedupe@latest
 pip install wafw00f        # inside the same activated venv as step 2
-pip install uro            # inside the same activated venv as step 2 - used by URL Cleaner
 ```
+
+> Note: URL Cleaner is **not** the real `uro` CLI - `uro_filter.py` is a from-scratch Python
+> reimplementation of the same idea (see its docstring), using only the standard library. There is
+> nothing to install for it. `urldedupe` above is a genuinely separate, optional second pass it can
+> run on top of its own output.
 
 ### ⚠️ The #1 reason these "don't work" after installing: PATH
 
@@ -171,7 +177,7 @@ Run this after the PATH step above - every line must print a path, not
 "not found":
 
 ```bash
-which subfinder httpx katana jsluice urldedupe wafw00f uro nmap
+which subfinder httpx katana jsluice urldedupe wafw00f nmap
 ```
 
 If one is still missing: re-run its `go install`/`pip install` command,
@@ -190,7 +196,8 @@ re-run the `which` check.
 Tools marked **built-in** are implemented directly in this project's own Python code (not a separate
 installed CLI) - the **Libraries** column says what that code is built on: plain Python stdlib, or a pip
 package from `requirements.txt`. Tools that shell out to an external program (`httpx`, `katana`, `jsluice`,
-`wafw00f`, `urldedupe`, `uro`, `nmap`) are **external CLI** - see the install section above.
+`wafw00f`, `urldedupe`, `nmap`) are **external CLI** - see the install section above. (`uro` the URL Cleaner
+is built-in despite the name - it's a Python reimplementation, not the real `uro` CLI; see the note above.)
 
 | Tool | Type | Built-in / External | Libraries used | What it does |
 |---|---|---|---|---|
@@ -211,7 +218,7 @@ package from `requirements.txt`. Tools that shell out to an external program (`h
 | WHOIS / RDAP Lookup | passive | built-in | `requests` (calls `rdap.org`'s HTTP API directly - not the `python-whois` package) | Registrar, dates, nameservers via `rdap.org` |
 | Tech Fingerprint + TLS | active | built-in | `requests` + Python stdlib `ssl`/`socket` | Server headers + TLS certificate details |
 | Wayback Machine URLs | passive | built-in | `requests` | Historical URLs from archive.org |
-| URL Cleaner (uro) | passive | external CLI (pip package `uro`) | - | Drops static assets, collapses near-duplicate URLs |
+| URL Cleaner (uro-inspired) | passive | built-in | Python stdlib only (`re`, `urllib.parse`) - reimplements the `uro` idea from scratch, not a wrapper around the real `uro` CLI | Drops static assets, collapses near-duplicate URLs |
 | URL Pattern Filter | passive | built-in | Python stdlib only (`re`) | Tags URLs: xss, sqli, ssrf, lfi, rce, idor, redirect, debug_logic, interesting_ext |
 | URL Dedupe (urldedupe) | passive | external CLI | - | Industry-standard `urldedupe` CLI - collapses near-duplicate URLs from wayback.txt |
 | Parameter Collector | passive | built-in | Python stdlib only | Merges subfinder + cleaned URLs, keeps only `?parameterized` URLs into all_params.txt (worklist for the active-testing phase) |

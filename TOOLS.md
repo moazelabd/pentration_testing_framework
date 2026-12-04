@@ -11,26 +11,26 @@ Just the names - no descriptions. See the `Tools` table in `README.md` for what 
 5. Web Crawler (katana) - katana
 6. JS File Extractor - Built-in
 7. JS URLs (jsluice) - jsluice
-8. JS Secrets (jsluice) - jsluice
-9. JS Parameter Collector - Built-in
-10. WAF Detection (wafw00f) - wafw00f
-11. WAF Filter - Built-in
-12. Port Scan (nmap) - nmap
-13. Directory / Endpoint Discovery - Built-in, Wayback Machine
-14. DNS Records - dnspython
-15. WHOIS / RDAP Lookup - rdap.org
-16. Tech Fingerprint + TLS - Built-in
-17. Wayback Machine URLs - Wayback Machine (archive.org)
-18. URL Cleaner (uro) - Built-in, urldedupe (optional second pass)
-19. URL Pattern Filter - Built-in
-20. URL Dedupe (urldedupe) - urldedupe
-21. Parameter Collector - Built-in
+8. JS Parameter Collector - Built-in
+9. WAF Detection (wafw00f) - wafw00f
+10. WAF Filter - Built-in
+11. Port Scan (nmap) - nmap
+12. Directory / Endpoint Discovery - Built-in, Wayback Machine
+13. DNS Records - dnspython
+14. WHOIS / RDAP Lookup - rdap.org
+15. Tech Fingerprint + TLS - Built-in
+16. Wayback Machine URLs - Wayback Machine (archive.org)
+17. URL Cleaner (uro-inspired) - Built-in, urldedupe (optional second pass)
+18. URL Dedupe (urldedupe) - urldedupe
+19. Parameter Collector - Built-in
 
 ### Vulnerability Scan
 
-22. CVE Lookup (NVD) - NVD
-23. CVE Lookup (CIRCL) - CIRCL
-24. CVE Merge - Built-in
+20. CVE Lookup (NVD) - NVD
+21. CVE Lookup (CIRCL) - CIRCL
+22. CVE Merge - Built-in
+23. URL Pattern Filter - Built-in
+24. JS Secrets (jsluice) - jsluice
 25. XSS Reflection Prober - Built-in
 26. Open Redirect Prober - Built-in
 27. SQL Injection Error-Based Prober - Built-in
