@@ -190,7 +190,7 @@ re-run the `which` check.
 |---|---|---|
 | Subdomain Enumeration (all-in-one) | passive | Merges crt.sh, CertSpotter, HackerTarget - deduplicated, tagged by source |
 | Subdomain Enumeration (subfinder) | passive | Industry-standard `subfinder` CLI - needs subfinder on your PATH |
-| Live Host Probe (httpx) | active | Industry-standard `httpx` CLI - probes every subdomain, keeps 200/301/302/401/403/404 with titles + tech. Needs httpx on your PATH |
+| Live Host Probe (httpx) | active | Industry-standard `httpx` CLI - probes every subdomain found plus the target's own root domain (always added, since passive sources can miss it - e.g. a Heroku-hosted app behind the shared `*.herokuapp.com` cert), keeps 200/301/302/401/403/404 with titles + tech. Needs httpx on your PATH |
 | Live Host Filter (403/404 Split) | passive | Splits live_hosts.txt into live_<code>.txt files for per-status triage |
 | Web Crawler (katana) | active | Industry-standard `katana` CLI - depth-3 crawl of live 200 hosts, extracts URLs/forms/JS endpoints (-jc). Needs katana on your PATH |
 | JS File Extractor | passive | Keeps the .js URLs (incl. .js?query) from katana output into js_files.txt |

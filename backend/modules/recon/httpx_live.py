@@ -3,8 +3,11 @@ Live Host Discovery via httpx - ACTIVE (sends HTTP requests to the target's
 subdomains - only run against in-scope, authorized targets).
 
 Takes the subdomains collected by Subdomain Enumeration (subdomains.txt)
-and probes each one with the industry-standard `httpx` CLI (github.com/projectdiscovery/
-httpx) to find which hosts actually respond.
+and probes each one, PLUS the target's own root domain (always added as a
+candidate - passive sources can legitimately miss it, e.g. a host behind a
+shared wildcard cert like Heroku's *.herokuapp.com router never shows up
+in certificate-transparency logs), with the industry-standard `httpx` CLI
+(github.com/projectdiscovery/httpx) to find which hosts actually respond.
 
 Deliberately keeps non-200 answers: -mc 200,301,302,401,403,404 means
 forbidden (403), unauthorized (401) and even 404 paths are reported -
@@ -83,14 +86,29 @@ def _find_real_httpx():
     return None, rejected
 
 
-def _read_input_hosts(target_path: str):
+def _read_input_hosts(target_path: str, domain: str):
     """Read candidate subdomains for probing from subdomains.txt (hosts
     tagged with sources - strip the tags, httpx must only ever see bare
-    hostnames)."""
+    hostnames).
+
+    The root target domain itself is always added as a candidate, even if
+    subdomains.txt doesn't contain it. Passive sources (crt.sh, CertSpotter,
+    HackerTarget, subfinder) only return what happens to show up in
+    certificate-transparency logs / passive DNS - a host behind a shared
+    wildcard cert (e.g. Heroku's *.herokuapp.com router) can be reliably
+    live and still never appear there. Without this, a target whose own
+    hostname never surfaces in those sources would get probed on 0 hosts
+    and wrongly look dead."""
     path = os.path.join(target_path, "subdomains.txt")
-    if os.path.isfile(path):
-        return path, "subdomains.txt", _clean_hosts(path)
-    return None, None, []
+    hosts = _clean_hosts(path) if os.path.isfile(path) else []
+    label = "subdomains.txt" if os.path.isfile(path) else None
+
+    domain_clean = domain.strip().lower()
+    if domain_clean and not any(h.lower() == domain_clean for h in hosts):
+        hosts = [domain] + hosts
+        label = (label + " + target domain") if label else "target domain"
+
+    return (path if os.path.isfile(path) else None), label, hosts
 
 
 def _clean_hosts(path: str):
@@ -119,17 +137,13 @@ def get_cached(target_path: str) -> dict:
 
 
 def run(domain: str, target_path: str) -> dict:
-    input_path, source_label, hosts = _read_input_hosts(target_path)
-    if input_path is None:
-        return {
-            "error": "No subdomains.txt found for this target - run Subdomain "
-                     "Enumeration first; this module probes its results for live hosts.",
-            "status": 400,
-        }
+    input_path, source_label, hosts = _read_input_hosts(target_path, domain)
     if not hosts:
+        # Can only happen if domain itself is empty/blank - subdomains.txt
+        # missing or empty no longer blocks us, since the root domain is
+        # always added as a candidate by _read_input_hosts().
         return {
-            "error": f"{source_label} exists but holds no usable hostnames for "
-                     f"'{domain}' - run a subdomain enumeration tool first.",
+            "error": f"No usable hostname for '{domain}' to probe.",
             "status": 400,
         }
 
