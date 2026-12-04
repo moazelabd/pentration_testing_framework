@@ -25,6 +25,8 @@ import json
 import os
 import subprocess
 
+from modules import proc_registry
+
 JSLUICE_TIMEOUT = 600  # many JS files fetched over HTTP take a while
 
 
@@ -63,13 +65,11 @@ def run(domain: str, target_path: str) -> dict:
     try:
         # jsluice reads its file/URL list from stdin, one per line - the
         # exact usage from its docs (`find . -name '*.js' | jsluice urls`).
-        proc = subprocess.run(
+        proc = proc_registry.run_cancelable(
+            os.path.basename(target_path.rstrip(os.sep)), "jsluice_urls",
             ["jsluice", "urls", "-I"],
             input="\n".join(js_urls),
-            capture_output=True,
-            text=True,
             timeout=JSLUICE_TIMEOUT,
-            check=False,  # per-file fetch failures log to stderr, not exit codes
         )
     except FileNotFoundError:
         return {
@@ -84,6 +84,8 @@ def run(domain: str, target_path: str) -> dict:
                      "many JS hosts may be unreachable/slow.",
             "status": 504,
         }
+    except RuntimeError:
+        return {"error": "Cancelled by user", "status": 499}
 
     # Raw output is JSON lines, one object per match. Keep it verbatim for
     # later deep-diving, while parsing leniently below.

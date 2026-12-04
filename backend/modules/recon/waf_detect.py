@@ -28,6 +28,8 @@ import subprocess
 import tempfile
 from contextlib import contextmanager
 
+from modules import proc_registry
+
 WAFW00F_TIMEOUT = 900  # each host gets several probing requests
 
 
@@ -119,12 +121,10 @@ def run(domain: str, target_path: str) -> dict:
         try:
             # -o file-extension picks the csv/json/text format; -f json
             # forces it. One run only - text outputs derive from the JSON.
-            proc = subprocess.run(
+            proc = proc_registry.run_cancelable(
+                os.path.basename(target_path.rstrip(os.sep)), "waf",
                 ["wafw00f", "-i", tmp_path, "-o", results_json, "-f", "json"],
                 timeout=WAFW00F_TIMEOUT,
-                capture_output=True,
-                text=True,
-                check=False,  # unreachable hosts log errors, not exit codes
             )
         except FileNotFoundError:
             return {
@@ -138,6 +138,8 @@ def run(domain: str, target_path: str) -> dict:
                          "stopped - many slow hosts to probe.",
                 "status": 504,
             }
+        except RuntimeError:
+            return {"error": "Cancelled by user", "status": 499}
 
         # wafw00f writes a JSON array of records like:
         #   {"url": ..., "detected": bool, "firewall": str, "manufacturer": str}

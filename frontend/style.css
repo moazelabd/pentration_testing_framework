@@ -242,6 +242,7 @@ body.is-running .target-item.active::before { background: var(--warn); animation
 .tool-status.locked { color: var(--text-faint); font-style: italic; }
 .tool-status.running { color: var(--warn); }
 .tool-status.running::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--warn); animation: pulse-a 1.1s infinite; }
+.tool-status.cancelled { color: var(--warn); font-style: italic; }
 .tool-note { font-size: 11.5px; color: var(--text-faint); margin-top: 12px; font-family: var(--mono); }
 .tool-actions { display: flex; gap: 8px; margin-top: 12px; }
 
@@ -258,6 +259,11 @@ body.is-running .target-item.active::before { background: var(--warn); animation
 .run-btn:disabled, .run-btn[disabled] { background: var(--border); border-color: var(--border); color: var(--text-faint); cursor: default; box-shadow: none; transform: none; }
 .ghost-btn { background: transparent; border: 1px solid var(--border); color: var(--text-dim); padding: 6px 12px; border-radius: 2px; font-size: 12px; cursor: pointer; font-family: var(--sans); transition: all .2s ease; }
 .ghost-btn:hover { border-color: var(--accent); color: var(--accent); }
+.cancel-btn { border-color: var(--danger); color: var(--danger); flex-shrink: 0; }
+.cancel-btn:hover { background: var(--danger); color: var(--on-accent); }
+.cancel-btn:disabled, .cancel-btn[disabled] { opacity: .55; cursor: default; }
+.stop-all-btn { border-color: var(--danger); color: var(--danger); margin-left: 8px; }
+.stop-all-btn:hover { background: var(--danger); color: var(--on-accent); }
 
 /* result lists - colour carries the meaning */
 .result-list {

@@ -33,7 +33,7 @@ import os
 import subprocess
 import tempfile
 
-from modules import auth_ctx
+from modules import auth_ctx, proc_registry
 
 # Must mirror the depths/flags documented in TOOLS_USED.txt.
 KATANA_ARGS = ["-silent", "-jc", "-d", "2", "-ct", "180"]
@@ -104,11 +104,11 @@ def run(domain: str, target_path: str) -> dict:
         temp_input = tf.name
 
     try:
-        subprocess.run(
+        proc_registry.run_cancelable(
+            os.path.basename(target_path.rstrip(os.sep)), "katana",
             ["katana", "-list", temp_input, *KATANA_ARGS,
              *auth_ctx.cli_args(auth_ctx.load(target_path)), "-o", result_path],
             timeout=KATANA_TIMEOUT,
-            check=False,  # partial results after an interrupted crawl are still useful
         )
     except FileNotFoundError:
         return {
@@ -123,6 +123,15 @@ def run(domain: str, target_path: str) -> dict:
         return {
             "error": f"katana timed out after {KATANA_TIMEOUT}s and was stopped",
             "status": 504,
+            **({"urls": partial["urls"], "count": len(partial["urls"])}
+               if partial["ran"] else {}),
+        }
+    except RuntimeError:
+        # -o already wrote partial results as katana ran - keep and report them.
+        partial = get_cached(target_path)
+        return {
+            "error": "Cancelled by user",
+            "status": 499,
             **({"urls": partial["urls"], "count": len(partial["urls"])}
                if partial["ran"] else {}),
         }

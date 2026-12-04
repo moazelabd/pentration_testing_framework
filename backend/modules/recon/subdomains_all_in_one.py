@@ -30,6 +30,8 @@ import subprocess
 
 import requests
 
+from modules import proc_registry
+
 USER_AGENT = "recon-framework/1.0"
 SUBFINDER_TIMEOUT = 300  # seconds - passive enumeration can be slow
 
@@ -120,15 +122,13 @@ def _from_hackertarget(domain: str):
         return found, f"hackertarget failed: {e}"
 
 
-def _from_subfinder(domain: str):
+def _from_subfinder(domain: str, target_path: str):
     found = set()
     try:
-        proc = subprocess.run(
+        proc = proc_registry.run_cancelable(
+            os.path.basename(target_path.rstrip(os.sep)), "subdomains",
             ["subfinder", "-d", domain, "-silent"],
-            capture_output=True,
-            text=True,
             timeout=SUBFINDER_TIMEOUT,
-            check=False,  # subfinder may exit non-zero on partial results
         )
     except FileNotFoundError:
         return found, ("subfinder isn't installed or isn't on your PATH - skipped. Install it with "
@@ -136,6 +136,8 @@ def _from_subfinder(domain: str):
                        "to include it next run.")
     except subprocess.TimeoutExpired:
         return found, f"subfinder timed out after {SUBFINDER_TIMEOUT}s and was skipped"
+    except RuntimeError:
+        return found, "Cancelled by user - subfinder source skipped"
 
     for line in proc.stdout.splitlines():
         clean = line.strip().lower()
@@ -149,7 +151,7 @@ def run(domain: str, target_path: str) -> dict:
         "crt.sh": _from_crtsh(domain),
         "certspotter": _from_certspotter(domain),
         "hackertarget": _from_hackertarget(domain),
-        "subfinder": _from_subfinder(domain),
+        "subfinder": _from_subfinder(domain, target_path),
     }
 
     merged = {}  # hostname -> set of source names that found it

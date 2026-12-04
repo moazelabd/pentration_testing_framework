@@ -16,6 +16,7 @@ capstone_prj/
 │   ├── requirements.txt
 │   ├── modules/
 │   │   ├── auth_ctx.py       # optional login session, scoped to the target's own domain
+│   │   ├── proc_registry.py # registry of in-flight subprocesses, so a running tool can be cancelled
 │   │   ├── recon/           # one file per recon tool
 │   │   └── vuln_scan/       # CVE lookup (NVD + CIRCL + merge), triage/secrets, active probers (XSS/open redirect/SQLi/LFI), TLS/web-misconfig/nmap-vuln/subdomain-takeover checks
 │   └── targets/              # one folder per target, created automatically
@@ -109,6 +110,28 @@ Endpoints, Wayback, uro, urldedupe, Parameter Collector) and **Fingerprinting** 
 jsluice), **Active Testing** (XSS Reflection Prober, Open Redirect Prober, SQL Injection Error-Based Prober,
 LFI / Path Traversal Prober) and **Infrastructure & Config** (TLS / SSL Deep Checks, Web Misconfiguration Checker,
 Nmap Vuln Scripts, Subdomain Takeover Checker).
+
+## Cancelling a running tool
+
+Every tool card (and the "Run All" bar) shows a **Cancel** button for as long as that tool
+is running - click it to stop the tool right away instead of waiting it out, so you can run
+something else on that target. Under the hood, each external-CLI tool (httpx, katana,
+jsluice, wafw00f, subfinder, urldedupe) is launched with `subprocess.Popen` and registered
+in `backend/modules/proc_registry.py`, keyed by `(target_id, tool_key)`; Cancel sends a
+`POST /api/targets/<target_id>/<endpoint>/cancel`, which looks the process up and kills it
+(`terminate()`, then `kill()` if it doesn't stop within 5s). The Flask dev server runs with
+`threaded=True` specifically so a cancel request can be received while another tool is still
+blocked running - without it, the single-threaded dev server could only handle one request
+at a time and the cancel request would never arrive.
+
+A cancelled tool reports `"Cancelled by user"` (HTTP 499) instead of its normal result; some
+tools (katana, httpx) keep whatever partial output they'd already written to disk before the
+cancel.
+
+**Port Scan and Nmap Vuln Scripts cannot be cancelled this way.** Both are built on
+`python-nmap`, which runs synchronously with no exposed process handle to kill - cancelling
+them would need a bigger refactor (e.g. `python-nmap`'s `PortScannerAsync`). Their Cancel
+button is still shown for consistency, but it won't actually stop a scan in progress.
 
 ## Scanning behind a login (optional)
 

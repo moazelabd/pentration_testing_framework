@@ -24,6 +24,8 @@ import os
 import re
 import subprocess
 
+from modules import proc_registry
+
 JSLUICE_TIMEOUT = 600
 SUMMARY_FILE = "jsluice_secrets_summary.txt"
 
@@ -71,13 +73,11 @@ def run(domain: str, target_path: str) -> dict:
             os.remove(path)  # a failed run must not look like fresh output
 
     try:
-        proc = subprocess.run(
+        proc = proc_registry.run_cancelable(
+            os.path.basename(target_path.rstrip(os.sep)), "jsluice_secrets",
             ["jsluice", "secrets"],
             input="\n".join(js_urls),
-            capture_output=True,
-            text=True,
             timeout=JSLUICE_TIMEOUT,
-            check=False,  # per-file fetch failures log to stderr, not exit codes
         )
     except FileNotFoundError:
         return {
@@ -91,6 +91,8 @@ def run(domain: str, target_path: str) -> dict:
             "error": f"jsluice timed out after {JSLUICE_TIMEOUT}s and was stopped",
             "status": 504,
         }
+    except RuntimeError:
+        return {"error": "Cancelled by user", "status": 499}
 
     # jsluice prints one JSON object per secret match with keys:
     #   kind, severity, filename, data {...}, context {...}

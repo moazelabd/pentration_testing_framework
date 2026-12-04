@@ -28,7 +28,7 @@ import os
 import re
 import subprocess
 
-from modules import auth_ctx
+from modules import auth_ctx, proc_registry
 
 # Kept as separate strings at module scope so httpx_filter.py can mirror
 # the same set when splitting the output into per-code files.
@@ -176,15 +176,16 @@ def run(domain: str, target_path: str) -> dict:
         # -silent: no banner/progress -  -status-code -title: annotate each
         # result  -tech-detect: server/tech hints  -mc: keep all "live"
         # statuses including 401/403/404 (attack surfaces, filter later).
-        proc = subprocess.run(
+        proc = proc_registry.run_cancelable(
+            os.path.basename(target_path.rstrip(os.sep)), "httpx_live",
             [httpx_bin, "-silent", "-status-code", "-title", "-tech-detect",
              "-mc", STATUS_CODES, *auth_ctx.cli_args(auth_ctx.load(target_path))],
             input="\n".join(hosts),
-            capture_output=True,
-            text=True,
             timeout=HTTPX_TIMEOUT,
-            check=False,
         )
+    except RuntimeError:
+        return {"error": "Cancelled by user - live_hosts.txt was left as-is from before this run.",
+                "status": 499}
     except FileNotFoundError:
         return {
             "error": "httpx isn't installed or isn't on your PATH. Install it with "

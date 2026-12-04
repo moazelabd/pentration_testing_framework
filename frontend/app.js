@@ -13,6 +13,13 @@ const runningKeys = new Set();
 // rebuilt button had no disabled attribute at all and a second click could
 // start a second, overlapping runAll() loop on the same target.
 const runAllActive = new Set();
+// btnIds whose running loop should stop after the current step (set by the
+// Stop button) - checked at the top of each runAll() iteration.
+const runAllStopRequested = new Set();
+// btnId -> the RUN_ALL_ORDER/VULN_RUN_ALL_ORDER step currently in flight, so
+// the Stop button can also send a cancel request for THAT tool right away
+// instead of only preventing the next step from starting.
+const runAllCurrentStep = new Map();
 const ACTIVITY_MAX = 200;
 // tools that light up a pipeline stage other than their own card
 const STAGE_OF = { httpxfilter: 'httpxlive', cvenvd: 'cvemerge', cvecircl: 'cvemerge' };
@@ -142,6 +149,14 @@ const VULN_RUN_ALL_ORDER = [
   { key: 'nsevuln', endpoint: 'nsevuln' },
   { key: 'subtakeover', endpoint: 'subtakeover' },
 ];
+
+// key -> endpoint lookup built from the two RUN_ALL orders above, so the
+// Cancel button on a tool card (and the Run All Stop button) can hit
+// `${API}/${t.id}/${ENDPOINT_OF[key]}/cancel` without every toolCardHTML()
+// call site needing to be touched to also carry the endpoint string.
+const ENDPOINT_OF = Object.fromEntries(
+  [...RUN_ALL_ORDER, ...VULN_RUN_ALL_ORDER].map(({ key, endpoint }) => [key, endpoint])
+);
 
 async function fetchTargets() {
   const res = await fetch(API);
@@ -277,6 +292,13 @@ function toolCardHTML({ key, title, description, note, statusText, items, disabl
   const relTime = formatRelativeTime(updatedAt);
   const fullNote = relTime ? `${note} · Last run: ${relTime}` : note;
   const showSearch = items.length > SEARCH_THRESHOLD;
+  // Only shown while this tool is actually running - lets the person cut a
+  // long tool off right now instead of waiting it out (not every tool can
+  // really be stopped this way - Port Scan / Nmap Vuln Scripts are
+  // synchronous under the hood and just won't react to it; the button is
+  // still shown for consistency, but the cancel call will report nothing
+  // was running to stop).
+  const showCancel = runningKeys.has(key);
   return `
     <div class="tool-card">
       <div class="tool-card-head" id="tool-head-${key}">
@@ -289,6 +311,7 @@ function toolCardHTML({ key, title, description, note, statusText, items, disabl
       <div class="tool-body" id="tool-body-${key}" style="${open ? '' : 'display:none;'}">
         <div class="tool-run-row">
           <button class="run-btn" id="run-${key}" ${disabledAttr}${titleAttr}>Run</button>
+          ${showCancel ? `<button class="ghost-btn cancel-btn" id="cancel-${key}">Cancel</button>` : ''}
           <div class="tool-status" id="status-${key}">${displayedStatus}</div>
         </div>
         <div id="results-wrap-${key}" style="${items.length > 0 ? '' : 'display:none;'}">
@@ -317,6 +340,11 @@ function wireToolCard(key, items, runFn) {
     e.stopPropagation();
     runFn();
   });
+  const cancelBtn = document.getElementById(`cancel-${key}`);
+  if (cancelBtn) cancelBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    cancelTool(key);
+  });
   const cpBtn = document.getElementById(`copy-${key}`);
   if (cpBtn) cpBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -343,6 +371,51 @@ function statusFor(ran, count, foundLabel, notRunLabel) {
   return `Last run found 0 ${foundLabel}.`;
 }
 
+// Inserted/removed directly in the DOM (rather than going through a full
+// renderMain()) right when a tool starts/stops running, so the Cancel
+// button appears immediately next to Run instead of only after the next
+// unrelated re-render.
+function ensureCancelButton(key) {
+  if (document.getElementById(`cancel-${key}`)) return;
+  const runBtn = document.getElementById(`run-${key}`);
+  if (!runBtn) return;
+  const btn = document.createElement('button');
+  btn.className = 'ghost-btn cancel-btn';
+  btn.id = `cancel-${key}`;
+  btn.textContent = 'Cancel';
+  btn.addEventListener('click', (e) => { e.stopPropagation(); cancelTool(key); });
+  runBtn.insertAdjacentElement('afterend', btn);
+}
+function removeCancelButton(key) {
+  const btn = document.getElementById(`cancel-${key}`);
+  if (btn) btn.remove();
+}
+
+// Lets the person cut a currently-running tool off right now (e.g. to run
+// something else instead of waiting it out), by hitting the backend's
+// /<endpoint>/cancel route, which kills the registered subprocess if one is
+// still in flight (see backend/modules/proc_registry.py). Port Scan and
+// Nmap Vuln Scripts (python-nmap, synchronous under the hood) can't
+// actually be stopped this way - the request still goes through, it just
+// reports nothing was running to cancel.
+async function cancelTool(key) {
+  const t = targets.find(x => x.id === activeId);
+  const endpoint = ENDPOINT_OF[key];
+  if (!t || !endpoint) return;
+  const btn = document.getElementById(`cancel-${key}`);
+  if (btn) { btn.disabled = true; btn.textContent = 'Cancelling...'; }
+  try {
+    const res = await fetch(`${API}/${t.id}/${endpoint}/cancel`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    logActivity(`${key}: ${data.note || (data.cancelled ? 'cancel signal sent' : 'nothing to cancel')}`,
+                data.cancelled ? 'a-info' : 'a-err');
+  } catch (err) {
+    logActivity(`${key} cancel request failed: ${err.message}`, 'a-err');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Cancel'; }
+  }
+}
+
 async function runTool({ key, endpoint, method, resultKey, t, onDone }) {
   const statusEl = document.getElementById(`status-${key}`);
   const btn = document.getElementById(`run-${key}`);
@@ -351,6 +424,7 @@ async function runTool({ key, endpoint, method, resultKey, t, onDone }) {
   statusEl.textContent = 'Running... this can take a little while.';
   runningKeys.add(key);
   markRunning();
+  ensureCancelButton(key);
   logActivity(`${key} started`, 'a-info');
 
   try {
@@ -363,14 +437,23 @@ async function runTool({ key, endpoint, method, resultKey, t, onDone }) {
     uiState.tools[key] = true;
     renderMain();
   } catch (err) {
-    statusEl.className = 'tool-status err';
-    statusEl.textContent = 'Error: ' + err.message;
+    const cancelled = isCancelledError(err);
+    statusEl.className = cancelled ? 'tool-status cancelled' : 'tool-status err';
+    statusEl.textContent = cancelled ? err.message : 'Error: ' + err.message;
     btn.disabled = false;
-    logActivity(`${key} failed: ${err.message}`, 'a-err');
+    logActivity(`${key} ${cancelled ? 'cancelled' : 'failed'}: ${err.message}`, cancelled ? 'a-info' : 'a-err');
   } finally {
     runningKeys.delete(key);
     markRunning();
+    removeCancelButton(key);
   }
+}
+
+// A cancelled run comes back from the backend as a normal error response
+// (status 499) with this exact message - matched loosely so it still shows
+// as "cancelled" (not "failed") even if a module's wording varies slightly.
+function isCancelledError(err) {
+  return /cancelled/i.test(err.message);
 }
 
 async function runAll(t, order = RUN_ALL_ORDER, btnId = 'run-all-btn', statusId = 'run-all-status', sectionKey = 'recon') {
@@ -379,14 +462,23 @@ async function runAll(t, order = RUN_ALL_ORDER, btnId = 'run-all-btn', statusId 
   let statusEl = document.getElementById(statusId);
   if (!btn || !statusEl) return;
   runAllActive.add(btnId);
+  runAllStopRequested.delete(btnId); // clear any stale flag from a previous run
   btn.disabled = true;
   uiState.sections[sectionKey] = true;
+  showStopButton(btnId);
   const failures = [];
 
+  let stoppedEarly = false;
   try {
   for (let i = 0; i < order.length; i++) {
+    if (runAllStopRequested.has(btnId)) {
+      stoppedEarly = true;
+      logActivity(`Run All stopped by user before ${order[i].key} (${i + 1}/${order.length})`, 'a-info');
+      break;
+    }
     const step = order[i];
-    statusEl.textContent = `Running ${step.key}... (${i + 1}/${order.length})`;
+    runAllCurrentStep.set(btnId, step);
+    statusEl.textContent = `Running ${step.key}... (${i + 1}/${order.length}) - Stop cancels this step`;
     runningKeys.add(step.key);
     markRunning();
 
@@ -401,14 +493,22 @@ async function runAll(t, order = RUN_ALL_ORDER, btnId = 'run-all-btn', statusId 
       cardStatusEl.textContent = 'Running... this can take a little while.';
     }
     if (cardBtn) cardBtn.disabled = true;
+    ensureCancelButton(step.key);
 
     logActivity(`${step.key} started (${i + 1}/${order.length})`, 'a-info');
     try {
       const res = await fetch(`${API}/${t.id}/${step.endpoint}`, { method: 'POST' });
       const data = await res.json();
       if (!res.ok) {
+        const cancelled = isCancelledError(new Error(data.error || ''));
         failures.push(`${step.key}: ${data.error || 'error'}`);
-        logActivity(`${step.key} failed: ${data.error || 'error'}`, 'a-err');
+        logActivity(`${step.key} ${cancelled ? 'cancelled' : 'failed'}: ${data.error || 'error'}`,
+                    cancelled ? 'a-info' : 'a-err');
+        if (cancelled && runAllStopRequested.has(btnId)) {
+          // The Stop button cancelled THIS step on purpose - don't also
+          // queue the next one.
+          stoppedEarly = true;
+        }
       } else {
         logResult(step.key, data);
         uiState.tools[step.key] = true; // auto-expand the card so the result is visible without a manual re-run
@@ -419,6 +519,8 @@ async function runAll(t, order = RUN_ALL_ORDER, btnId = 'run-all-btn', statusId 
     } finally {
       runningKeys.delete(step.key);
       markRunning();
+      removeCancelButton(step.key);
+      runAllCurrentStep.delete(btnId);
     }
 
     // Re-render right now, after this one tool finished, so its card shows
@@ -430,20 +532,58 @@ async function runAll(t, order = RUN_ALL_ORDER, btnId = 'run-all-btn', statusId 
     btn = document.getElementById(btnId);
     statusEl = document.getElementById(statusId);
     if (btn) btn.disabled = true;
+
+    if (stoppedEarly) break;
   }
 
   if (statusEl) {
-    statusEl.textContent = failures.length
-      ? `Done, with ${failures.length} issue(s) - ${failures.join(' | ')}`
-      : 'All tools finished.';
+    statusEl.textContent = stoppedEarly
+      ? `Stopped by user${failures.length ? ` - ${failures.length} issue(s) before stopping: ${failures.join(' | ')}` : ''}`
+      : failures.length
+        ? `Done, with ${failures.length} issue(s) - ${failures.join(' | ')}`
+        : 'All tools finished.';
   }
   } finally {
     runAllActive.delete(btnId);
+    runAllStopRequested.delete(btnId);
+    runAllCurrentStep.delete(btnId);
     // Re-grab + re-enable in case the last loop iteration's renderMain()
     // replaced the button again after our last local reference.
     const finalBtn = document.getElementById(btnId);
     if (finalBtn) finalBtn.disabled = false;
+    hideStopButton(btnId);
   }
+}
+
+// Called by the "Stop" button next to Run All: asks the backend to cancel
+// whichever tool is in flight RIGHT NOW (if any), and sets a flag so the
+// loop above doesn't go on to queue the next step after that.
+function stopRunAll(btnId) {
+  runAllStopRequested.add(btnId);
+  const step = runAllCurrentStep.get(btnId);
+  if (step) {
+    cancelTool(step.key);
+  }
+  const statusEl = document.getElementById(
+    btnId === 'run-all-btn' ? 'run-all-status' : 'run-all-vuln-status'
+  );
+  if (statusEl) statusEl.textContent = 'Stopping... cancelling the current step and skipping the rest.';
+}
+
+function showStopButton(btnId) {
+  if (document.getElementById(`stop-${btnId}`)) return;
+  const runAllBtn = document.getElementById(btnId);
+  if (!runAllBtn) return;
+  const stopBtn = document.createElement('button');
+  stopBtn.className = 'ghost-btn stop-all-btn';
+  stopBtn.id = `stop-${btnId}`;
+  stopBtn.textContent = 'Stop';
+  stopBtn.addEventListener('click', (e) => { e.stopPropagation(); stopRunAll(btnId); });
+  runAllBtn.insertAdjacentElement('afterend', stopBtn);
+}
+function hideStopButton(btnId) {
+  const stopBtn = document.getElementById(`stop-${btnId}`);
+  if (stopBtn) stopBtn.remove();
 }
 
 async function downloadReportPdf(t) {
@@ -1124,6 +1264,7 @@ async function renderMain() {
         <span class="section-title">Recon</span>
         <span class="section-sub">information gathering</span>
         <button id="run-all-btn" class="ghost-btn run-all-btn" ${runAllActive.has('run-all-btn') ? 'disabled' : ''}>Run All</button>
+        ${runAllActive.has('run-all-btn') ? `<button id="stop-run-all-btn" class="ghost-btn stop-all-btn">Stop</button>` : ''}
       </div>
       <div id="run-all-status" class="run-all-status"></div>
       <div class="section-body" id="section-recon-body" style="${reconOpen ? '' : 'display:none;'}">
@@ -1139,6 +1280,7 @@ async function renderMain() {
         <span class="section-title">Vulnerability Scan</span>
         <span class="section-sub">finding weaknesses</span>
         <button id="run-all-vuln-btn" class="ghost-btn run-all-btn" ${runAllActive.has('run-all-vuln-btn') ? 'disabled' : ''}>Run All</button>
+        ${runAllActive.has('run-all-vuln-btn') ? `<button id="stop-run-all-vuln-btn" class="ghost-btn stop-all-btn">Stop</button>` : ''}
       </div>
       <div id="run-all-vuln-status" class="run-all-status"></div>
       <div class="section-body" id="section-vuln-body" style="${vulnOpen ? '' : 'display:none;'}">
@@ -1153,7 +1295,7 @@ async function renderMain() {
   markRunning();
 
   document.getElementById('section-recon').addEventListener('click', (e) => {
-    if (e.target.id === 'run-all-btn') return;
+    if (e.target.id === 'run-all-btn' || e.target.id === 'stop-run-all-btn') return;
     uiState.sections.recon = !uiState.sections.recon;
     toggleBlock('section-recon-body', uiState.sections.recon);
     toggleChevron('section-recon', uiState.sections.recon);
@@ -1163,9 +1305,14 @@ async function renderMain() {
     e.stopPropagation();
     runAll(t);
   });
+  const stopReconBtn = document.getElementById('stop-run-all-btn');
+  if (stopReconBtn) stopReconBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    stopRunAll('run-all-btn');
+  });
 
   document.getElementById('section-vuln').addEventListener('click', (e) => {
-    if (e.target.id === 'run-all-vuln-btn') return;
+    if (e.target.id === 'run-all-vuln-btn' || e.target.id === 'stop-run-all-vuln-btn') return;
     uiState.sections.vuln = !uiState.sections.vuln;
     toggleBlock('section-vuln-body', uiState.sections.vuln);
     toggleChevron('section-vuln', uiState.sections.vuln);
@@ -1174,6 +1321,11 @@ async function renderMain() {
   document.getElementById('run-all-vuln-btn').addEventListener('click', (e) => {
     e.stopPropagation();
     runAll(t, VULN_RUN_ALL_ORDER, 'run-all-vuln-btn', 'run-all-vuln-status', 'vuln');
+  });
+  const stopVulnBtn = document.getElementById('stop-run-all-vuln-btn');
+  if (stopVulnBtn) stopVulnBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    stopRunAll('run-all-vuln-btn');
   });
 
   document.getElementById('auth-toggle-btn').addEventListener('click', () => {

@@ -36,10 +36,10 @@ def test_urldedupe_not_installed_falls_back_gracefully(target_path, monkeypatch)
     crashing the whole request."""
     _write_wayback(target_path, ["http://example.test/about"])
 
-    def fake_run(*a, **k):
+    def fake_run_cancelable(*a, **k):
         raise FileNotFoundError()
 
-    monkeypatch.setattr(uro_filter.subprocess, "run", fake_run)
+    monkeypatch.setattr(uro_filter.proc_registry, "run_cancelable", fake_run_cancelable)
 
     result = uro_filter.run("example.test", target_path)
 
@@ -51,12 +51,29 @@ def test_urldedupe_not_installed_falls_back_gracefully(target_path, monkeypatch)
 def test_urldedupe_timeout_falls_back_gracefully(target_path, monkeypatch):
     _write_wayback(target_path, ["http://example.test/about"])
 
-    def fake_run(*a, **k):
+    def fake_run_cancelable(*a, **k):
         raise subprocess.TimeoutExpired(cmd="urldedupe", timeout=120)
 
-    monkeypatch.setattr(uro_filter.subprocess, "run", fake_run)
+    monkeypatch.setattr(uro_filter.proc_registry, "run_cancelable", fake_run_cancelable)
 
     result = uro_filter.run("example.test", target_path)
 
     assert result["count"] == 1
     assert "timed out" in result["note"]
+
+
+def test_urldedupe_cancelled_falls_back_gracefully(target_path, monkeypatch):
+    """Regression guard for the Cancel feature: if the user cancels the
+    optional urldedupe second pass mid-run, the Python-only result must
+    still come back (with a note), not a crash or a hung request."""
+    _write_wayback(target_path, ["http://example.test/about"])
+
+    def fake_run_cancelable(*a, **k):
+        raise RuntimeError("cancelled")
+
+    monkeypatch.setattr(uro_filter.proc_registry, "run_cancelable", fake_run_cancelable)
+
+    result = uro_filter.run("example.test", target_path)
+
+    assert result["count"] == 1
+    assert "cancelled" in result["note"].lower()

@@ -28,7 +28,7 @@ from modules.recon import (
     tech_fingerprint,
     uro_filter, waf_detect, waf_filter, wayback_urls, whois_lookup,
 )
-from modules import auth_ctx
+from modules import auth_ctx, proc_registry
 from modules.ai_analysis import ai_findings, chat_analyst
 from modules.reporting import report_builder
 from modules.vuln_scan import (
@@ -66,6 +66,30 @@ def resolve_target(target_id: str):
     if not storage.target_exists(target_path):
         return None
     return target_path
+
+
+# ---------- cancel a running tool ----------
+# tool must match the <endpoint> segment used by that tool's own route(s)
+# (httpx_live, katana, jsluice_urls, jsluice_secrets, waf, uro, subdomains...) -
+# that's the tool_key proc_registry.run_cancelable() registers the process under.
+
+@app.route("/api/targets/<target_id>/<tool>/cancel", methods=["POST"])
+def cancel_tool_route(target_id, tool):
+    target_path = resolve_target(target_id)
+    if not target_path:
+        return jsonify({"error": "not found"}), 404
+    cancelled = proc_registry.cancel(target_id, tool)
+    if cancelled:
+        return jsonify({
+            "cancelled": True,
+            "note": f"Sent a stop signal to '{tool}' - it should wrap up shortly.",
+        })
+    return jsonify({
+        "cancelled": False,
+        "note": f"'{tool}' isn't currently running for this target (it may have "
+                "already finished, or it's a tool that can't be cancelled, like "
+                "Port Scan / Nmap Vuln Scripts).",
+    })
 
 
 # ---------- static frontend ----------
@@ -944,4 +968,8 @@ def export_report_pdf(target_id):
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    # threaded=True is required for the cancel feature: without it the dev
+    # server can only handle one request at a time, so a cancel request
+    # (hitting a different route) would never even be received while
+    # another tool is still blocked running in its own request.
+    app.run(debug=True, port=5000, threaded=True)
