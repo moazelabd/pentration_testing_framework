@@ -8,12 +8,21 @@ to the full live_hosts.txt) to the industry-standard `katana` CLI
 and - the main goal of this phase - endpoint URLs embedded in JavaScript.
 
 -c/JC flag notes:
-  -jc   JS crawl: parse and crawl endpoints found inside .js files
-        (API routes, parameter names, secrets in source maps...)
-  -d 3  crawl depth cap so the crawler cannot recurse forever
+  -jc     JS crawl: parse and crawl endpoints found inside .js files
+          (API routes, parameter names, secrets in source maps...)
+  -d 2    crawl depth cap so the crawler cannot recurse forever - depth 3
+          was tried first but on a target with many live hosts (e.g. a
+          domain with 100+ subdomains) it means exploring every page
+          linked from every page linked from every host, which can
+          explode into thousands of requests and take 15+ minutes
+  -ct 180 katana's OWN crawl-duration cap (3 min) - this is what actually
+          stops the crawl at a sane point; without it katana has no
+          internal time limit and will just keep crawling at depth 2/3
+          until something else kills it
 
-katana writes raw discovery lines to katana_urls.txt; js_extractor.py
-splits out the pure .js hits afterwards.
+katana writes raw discovery lines to katana_urls.txt as it goes (so even
+a duration-capped or timed-out run keeps whatever it found);
+js_extractor.py splits out the pure .js hits afterwards.
 
 Requires katana to be installed and on your PATH:
     go install -v github.com/projectdiscovery/katana/cmd/katana@latest
@@ -27,8 +36,11 @@ import tempfile
 from modules import auth_ctx
 
 # Must mirror the depths/flags documented in TOOLS_USED.txt.
-KATANA_ARGS = ["-silent", "-jc", "-d", "3"]
-KATANA_TIMEOUT = 900  # depth-3 crawling many hosts takes a while
+KATANA_ARGS = ["-silent", "-jc", "-d", "2", "-ct", "180"]
+# Safety net ABOVE katana's own -ct 180 cap - katana should always exit on
+# its own well before this; this is only here in case -ct isn't honored
+# (e.g. an older katana binary) or a single page hangs the process.
+KATANA_TIMEOUT = 240
 
 
 def _read_input_urls(target_path: str):
@@ -109,7 +121,7 @@ def run(domain: str, target_path: str) -> dict:
         # -o may already have written partial results - keep and report them.
         partial = get_cached(target_path)
         return {
-            "error": f"katana timed out after {KATANA_TIMEOUT}s at depth 3 and was stopped",
+            "error": f"katana timed out after {KATANA_TIMEOUT}s and was stopped",
             "status": 504,
             **({"urls": partial["urls"], "count": len(partial["urls"])}
                if partial["ran"] else {}),
@@ -134,7 +146,7 @@ def run(domain: str, target_path: str) -> dict:
             "count": 0,
             "crawled": len(urls),
             "source": source_label,
-            "note": "katana ran but discovered nothing at depth 3 - the live "
+            "note": "katana ran but discovered nothing - the live "
                     "hosts may have no crawlable pages (SPA/API-only or 403 walls).",
         }
 
