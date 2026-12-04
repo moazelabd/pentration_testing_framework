@@ -2,8 +2,11 @@
 Shared helpers for the CVE tools (cve_nvd, cve_circl, cve_merge) - no network here.
 
 What this module does:
-  - collect_technologies(): reads techinfo.txt (Tech Fingerprint) and live_hosts.txt
-    (httpx -tech-detect) and extracts "product + version" pairs, e.g. nginx 1.18.0.
+  - collect_technologies(): reads techinfo.txt (Tech Fingerprint), live_hosts.txt
+    (httpx -tech-detect) and js_files.txt/katana_urls.txt/jsluice_urls.txt (crawled
+    JS URLs) and extracts "product + version" pairs, e.g. nginx 1.18.0, jquery 3.4.1.
+    The JS-URL pass catches front-end library versions baked into the URL/filename
+    even on hardened targets whose server headers give away nothing.
   - A small product table that maps those names to CPE vendor/product pairs.
   - Version comparison, record formatting, merge/dedupe, and read/write of results.
 
@@ -61,6 +64,18 @@ PRODUCTS = {
               "product_alias": ["squid"]},
     "nodejs": {"cpe": [("nodejs", "node.js")], "vendor_alias": ["nodejs"],
                "product_alias": ["nodejs"]},
+    "lodash": {"cpe": [("lodash", "lodash")], "vendor_alias": ["lodash"],
+               "product_alias": ["lodash"]},
+    "moment": {"cpe": [("momentjs", "moment")], "vendor_alias": ["momentjs", "moment"],
+               "product_alias": ["moment"]},
+    "handlebars": {"cpe": [("handlebarsjs", "handlebars")], "vendor_alias": ["handlebarsjs"],
+                   "product_alias": ["handlebars"]},
+    "underscore": {"cpe": [("underscorejs", "underscore")], "vendor_alias": ["underscorejs"],
+                   "product_alias": ["underscore"]},
+    "react": {"cpe": [("facebook", "react")], "vendor_alias": ["facebook"],
+              "product_alias": ["react"]},
+    "vue": {"cpe": [("vuejs", "vue.js"), ("vuejs", "vue")], "vendor_alias": ["vuejs"],
+            "product_alias": ["vue", "vuejs"]},
 }
 
 # name seen in a banner / httpx tech list (lowercase) -> canonical key
@@ -74,11 +89,30 @@ ALIASES = {
     "jquery": "jquery", "bootstrap": "bootstrap", "angularjs": "angularjs", "angular.js": "angularjs",
     "lighttpd": "lighttpd", "litespeed": "litespeed", "jetty": "jetty", "haproxy": "haproxy",
     "squid": "squid", "node.js": "nodejs", "nodejs": "nodejs",
+    "lodash": "lodash", "lodash.js": "lodash",
+    "moment": "moment", "moment.js": "moment", "momentjs": "moment",
+    "handlebars": "handlebars", "handlebars.js": "handlebars", "handlebarsjs": "handlebars",
+    "underscore": "underscore", "underscore.js": "underscore", "underscorejs": "underscore",
+    "react": "react", "react.js": "react", "reactjs": "react",
+    "vue": "vue", "vue.js": "vue", "vuejs": "vue",
 }
 
 _BANNER_RE = re.compile(r"([A-Za-z][A-Za-z0-9_.+\-]*)/(\d+(?:\.\d+){1,3})")
 _HTTPX_TECH_RE = re.compile(r"([A-Za-z][A-Za-z0-9_.+ \-]*?):(\d+(?:\.\d+){1,3})")
 _GENERATOR_RE = re.compile(r"([A-Za-z][A-Za-z .+_\-]*?)\s+v?(\d+(?:\.\d+){1,3})")
+
+# A hardened target (e.g. google.com) will never show a version in its HTTP
+# headers - that's a deliberate choice on their end, not something any regex
+# can work around. But a lot of sites still ship front-end JS libraries with
+# the version baked right into the URL, even when the server itself gives
+# nothing away. These three patterns catch the common ways that shows up in
+# crawled/extracted URLs (js_files.txt, katana_urls.txt, jsluice_urls.txt):
+#   cdnjs:    cdnjs.cloudflare.com/ajax/libs/jquery/3.4.1/jquery.min.js
+#   npm-style: cdn.jsdelivr.net/npm/vue@2.6.11/dist/vue.min.js, unpkg.com/react@16.8.0/...
+#   filename:  /assets/jquery-3.4.1.min.js, /js/bootstrap.4.5.2.min.js
+_JS_LIB_CDNLIBS_RE = re.compile(r"/libs/([A-Za-z0-9_.\-]+)/(\d+\.\d+(?:\.\d+)?)/", re.I)
+_JS_LIB_ATVERSION_RE = re.compile(r"([A-Za-z][A-Za-z0-9_.\-]*?)@(\d+\.\d+(?:\.\d+)?)", re.I)
+_JS_LIB_FILENAME_RE = re.compile(r"([A-Za-z][A-Za-z0-9]*?)[.\-](\d+\.\d+(?:\.\d+)?)(?:\.min)?\.js\b", re.I)
 
 
 def norm(text) -> str:
@@ -120,6 +154,18 @@ def collect_technologies(target_path: str):
         _, _, rest = line.partition(" ")
         for name, ver in _HTTPX_TECH_RE.findall(rest):
             found.append((name.strip(), ver, "httpx"))
+
+    # Front-end JS libraries often carry their version right in the URL even
+    # when the server's own headers give away nothing (see note above the
+    # regexes). Cheap ".js" pre-check keeps this from scanning every single
+    # crawled URL with three regexes when most of them aren't JS at all.
+    for filename in ("js_files.txt", "katana_urls.txt", "jsluice_urls.txt"):
+        for line in _read_lines(os.path.join(target_path, filename)):
+            if ".js" not in line.lower():
+                continue
+            for rx in (_JS_LIB_CDNLIBS_RE, _JS_LIB_ATVERSION_RE, _JS_LIB_FILENAME_RE):
+                for name, ver in rx.findall(line):
+                    found.append((name.strip(), ver, "js-libs"))
 
     techs, skipped, seen = [], [], set()
     for name, ver, source in found:

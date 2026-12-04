@@ -856,14 +856,14 @@ async function renderMain() {
     }),
   ].join(''));
 
-  const needVersions = !techRes.ran && !httpxLiveRes.ran
-    ? 'Run "Tech Fingerprint" or "Live Host Probe" first' : null;
+  const needVersions = !techRes.ran && !httpxLiveRes.ran && !jsRes.ran && !katanaRes.ran && !jsUrlsRes.ran
+    ? 'Run "Tech Fingerprint", "Live Host Probe", or a JS/crawl tool first' : null;
 
   const vulnCveGroup = toolGroupHTML('CVE Lookup', [
     toolCardHTML({
       key: 'cvenvd',
       title: 'CVE Lookup (NVD)',
-      description: 'Takes the product + version pairs found by Tech Fingerprint / Live Host Probe (e.g. nginx 1.18.0) and asks NIST NVD which CVEs affect that exact version. Passive - nothing is sent to the target. Slow on purpose (NVD limits free use to ~5 requests / 30s). Needs a visible version number: CDN-hidden servers give nothing.',
+      description: 'Takes the product + version pairs found by Tech Fingerprint / Live Host Probe (e.g. nginx 1.18.0) - plus library versions baked into crawled JS URLs (e.g. jquery-3.4.1.min.js), which still show up even on hardened targets whose headers hide everything - and asks NIST NVD which CVEs affect that exact version. Passive - nothing is sent to the target. Slow on purpose (NVD limits free use to ~5 requests / 30s).',
       note: `Saved to targets/${t.id}/cve_nvd.txt (records: cve_nvd.json)`,
       statusText: statusFor(cveNvdRes.ran, cveNvdRes.count || 0, 'CVE(s) found'),
       updatedAt: cveNvdRes.updated_at,
