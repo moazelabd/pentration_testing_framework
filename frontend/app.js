@@ -5,6 +5,14 @@ let activeId = null;
 
 // ---- running state + live output panel ----
 const runningKeys = new Set();
+// Which "Run All" buttons currently have a loop in flight, keyed by btnId.
+// Read by renderMain() so a fresh re-render (from ANY code path - target
+// switch, a step inside the loop itself, navigating away and back) always
+// renders that button disabled, instead of relying only on a stale JS
+// reference to the old (now-detached) button element. Without this, a
+// rebuilt button had no disabled attribute at all and a second click could
+// start a second, overlapping runAll() loop on the same target.
+const runAllActive = new Set();
 const ACTIVITY_MAX = 200;
 // tools that light up a pipeline stage other than their own card
 const STAGE_OF = { httpxfilter: 'httpxlive', cvenvd: 'cvemerge', cvecircl: 'cvemerge' };
@@ -366,13 +374,16 @@ async function runTool({ key, endpoint, method, resultKey, t, onDone }) {
 }
 
 async function runAll(t, order = RUN_ALL_ORDER, btnId = 'run-all-btn', statusId = 'run-all-status', sectionKey = 'recon') {
+  if (runAllActive.has(btnId)) return; // already running - ignore the extra click
   let btn = document.getElementById(btnId);
   let statusEl = document.getElementById(statusId);
   if (!btn || !statusEl) return;
+  runAllActive.add(btnId);
   btn.disabled = true;
   uiState.sections[sectionKey] = true;
   const failures = [];
 
+  try {
   for (let i = 0; i < order.length; i++) {
     const step = order[i];
     statusEl.textContent = `Running ${step.key}... (${i + 1}/${order.length})`;
@@ -426,7 +437,13 @@ async function runAll(t, order = RUN_ALL_ORDER, btnId = 'run-all-btn', statusId 
       ? `Done, with ${failures.length} issue(s) - ${failures.join(' | ')}`
       : 'All tools finished.';
   }
-  if (btn) btn.disabled = false;
+  } finally {
+    runAllActive.delete(btnId);
+    // Re-grab + re-enable in case the last loop iteration's renderMain()
+    // replaced the button again after our last local reference.
+    const finalBtn = document.getElementById(btnId);
+    if (finalBtn) finalBtn.disabled = false;
+  }
 }
 
 async function downloadReportPdf(t) {
@@ -1106,7 +1123,7 @@ async function renderMain() {
         <span class="chevron ${reconOpen ? 'open' : ''}">&#9656;</span>
         <span class="section-title">Recon</span>
         <span class="section-sub">information gathering</span>
-        <button id="run-all-btn" class="ghost-btn run-all-btn">Run All</button>
+        <button id="run-all-btn" class="ghost-btn run-all-btn" ${runAllActive.has('run-all-btn') ? 'disabled' : ''}>Run All</button>
       </div>
       <div id="run-all-status" class="run-all-status"></div>
       <div class="section-body" id="section-recon-body" style="${reconOpen ? '' : 'display:none;'}">
@@ -1121,7 +1138,7 @@ async function renderMain() {
         <span class="chevron ${vulnOpen ? 'open' : ''}">&#9656;</span>
         <span class="section-title">Vulnerability Scan</span>
         <span class="section-sub">finding weaknesses</span>
-        <button id="run-all-vuln-btn" class="ghost-btn run-all-btn">Run All</button>
+        <button id="run-all-vuln-btn" class="ghost-btn run-all-btn" ${runAllActive.has('run-all-vuln-btn') ? 'disabled' : ''}>Run All</button>
       </div>
       <div id="run-all-vuln-status" class="run-all-status"></div>
       <div class="section-body" id="section-vuln-body" style="${vulnOpen ? '' : 'display:none;'}">
