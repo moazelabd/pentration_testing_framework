@@ -571,7 +571,14 @@ async function renderMain() {
 
   setTopbar('scan ' + t.domain);
 
-  const [subRes, portRes, endpRes, dnsRes, whoisRes, techRes, waybackRes, uroRes, urlPatRes, xssRes, paramsRes, httpxLiveRes, httpxFilterRes, katanaRes, jsRes, jsUrlsRes, jsSecretsRes, jsParamsRes, wafRes, wafFilterRes, cveNvdRes, cveCirclRes, cveMergeRes, authRes, openRedirRes, sqliRes, lfiRes, tlsRes, webMiscRes, nseVulnRes, subTakeoverRes, openaiKeyRes, aiReportRes] = await Promise.all([
+  // IMPORTANT: this destructuring list must be in EXACTLY the same order as
+  // the fetch() calls below - one variable per endpoint, positionally. (This
+  // used to drift out of sync when new tools were inserted into the middle
+  // of the fetch list without updating the names here, silently binding
+  // each tool's card to a DIFFERENT tool's data - e.g. the CVE Lookup card
+  // showing katana's result instead of cve_nvd's. Keep both lists in the
+  // same order if you add another tool.)
+  const [subRes, portRes, endpRes, dnsRes, whoisRes, techRes, waybackRes, uroRes, urlPatRes, xssRes, openRedirRes, sqliRes, lfiRes, tlsRes, webMiscRes, nseVulnRes, subTakeoverRes, paramsRes, httpxLiveRes, httpxFilterRes, katanaRes, jsRes, jsUrlsRes, jsSecretsRes, jsParamsRes, wafRes, wafFilterRes, cveNvdRes, cveCirclRes, cveMergeRes, authRes, openaiKeyRes, aiReportRes] = await Promise.all([
     fetch(`${API}/${t.id}/subdomains`).then(r => r.json()),
     fetch(`${API}/${t.id}/portscan`).then(r => r.json()),
     fetch(`${API}/${t.id}/endpoints`).then(r => r.json()),
